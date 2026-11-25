@@ -193,3 +193,11 @@ async def test_demo_reset_clears_alerts_and_keeps_demo_setup(api):
     assert len((await api.http.get("/me/caregivers", headers=api.aalia)).json()) == 2  # caregivers kept
     # tokens still work and a new check-in starts right away (no cool-down left over)
     assert (await trigger(api))["triggered"] is True
+
+
+async def test_demo_normal_then_abnormal_reading_triggers(api):
+    # demo flow: the presenter first sends a normal value, then an abnormal one (fast-forward)
+    assert (await trigger(api, hr=72))["triggered"] is False
+    r = await trigger(api, hr=130)
+    assert r["triggered"] is True
+    assert (await state(api))["alert"]["state"] == "asking"

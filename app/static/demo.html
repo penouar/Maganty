@@ -160,7 +160,11 @@ function disarm(){ clearTimeout(armed); armed=null; resetBtn.textContent='↺ Re
 
 // Sign in the demo accounts so the demo starts with no forms.
 async function ensure(key,email,role){
-  if(store(key)) return;
+  // A saved token can be stale (server redeployed, database recreated): check it, else sign in again.
+  if(store(key)){
+    try{ const me=await api('/auth/me',{},key); if(me.role===role) return; }catch(e){ if(e.message==='offline') return; }
+    store(key,null);
+  }
   try{ await login(email,'demo1234',key,role); }catch(e){ /* the screen shows its own sign-in form */ }
 }
 (async()=>{

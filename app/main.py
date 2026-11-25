@@ -4,12 +4,15 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
+from sqlalchemy import func, select
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
+from . import clock
 from .agent import orchestrator as orch
 from .config import get_settings
 from .db import Base, get_engine, get_sessionmaker
+from .models import Alert, Reading
 from .routers import auth, caregiver, misc, patient, setup
 from .seed import seed_demo
 
@@ -43,6 +46,9 @@ async def lifespan(app: FastAPI):
             await asyncio.sleep(1)
     else:
         raise RuntimeError("database unreachable")
+    async with get_sessionmaker()() as session:  # restore the demo clock (lost on restart / Render sleep)
+        for col in (Reading.time, Alert.time, Alert.closed_at):
+            clock.not_before((await session.execute(select(func.max(col)))).scalar())
     if get_settings().seed_demo_data:
         async with get_sessionmaker()() as session:
             await seed_demo(session)

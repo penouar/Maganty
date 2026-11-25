@@ -31,16 +31,23 @@ def _wrap(coro_exc):
 async def ingest_reading(session: AsyncSession, user: User, body: ReadingIn, *, backfill_seconds: int = 0):
     s = get_settings()
     now = clock.now()
+    backfill = []
     if backfill_seconds:  # simulator fast-forward: pretend the abnormal value lasted that long
         for sec in range(backfill_seconds, 0, -5):
-            session.add(Reading(user_id=user.user_id, heart_rate=body.heart_rate, oxygen=body.oxygen,
-                                time=now - timedelta(seconds=sec), latitude=body.latitude, longitude=body.longitude))
+            backfill.append(Reading(user_id=user.user_id, heart_rate=body.heart_rate, oxygen=body.oxygen,
+                                    time=now - timedelta(seconds=sec), latitude=body.latitude, longitude=body.longitude))
+        session.add_all(backfill)
     r = Reading(user_id=user.user_id, heart_rate=body.heart_rate, oxygen=body.oxygen, time=now,
                 latitude=body.latitude, longitude=body.longitude)
     session.add(r)
     await session.flush()
-    recent = list((await session.execute(select(Reading).where(
-        Reading.user_id == user.user_id, Reading.time >= now - timedelta(minutes=2)).order_by(Reading.time))).scalars().all())
+    if backfill:
+        # "it already lasted N seconds" replaces whatever the simulator sent during those seconds
+        # (otherwise a normal demo reading sent just before would break the sustained-HR check)
+        recent = [*backfill, r]
+    else:
+        recent = list((await session.execute(select(Reading).where(
+            Reading.user_id == user.user_id, Reading.time >= now - timedelta(minutes=2)).order_by(Reading.time))).scalars().all())
     triggered, alert = False, None
     if should_trigger(recent, r, now, s):
         alert = await orch.start_check_in(session, user, r, "watch")

@@ -18,6 +18,15 @@ def reset() -> None:
     _offset = timedelta(0)
 
 
+def not_before(dt: datetime | None) -> None:
+    """After a restart the in-memory demo offset is lost, but the database may hold times that were
+    fast-forwarded. Move the clock so 'now' is never earlier than the latest stored time."""
+    global _offset
+    dt = aware(dt)
+    if dt is not None and dt > now():
+        _offset += dt - now() + timedelta(seconds=1)
+
+
 def aware(dt: datetime | None) -> datetime | None:
     """SQLite returns naive datetimes; Postgres returns aware ones. Normalise."""
     if dt is not None and dt.tzinfo is None:

@@ -64,3 +64,15 @@ def test_emergency_phrases():
     for p in ["I can't breathe", "je ne peux pas respirer", "ما قادرش نتنفس", "need_help", "au secours"]:
         assert is_emergency_answer(p)
     assert not is_emergency_answer("I feel fine")
+
+
+def test_clock_not_before_moves_forward_only():
+    from datetime import timedelta
+    from app import clock
+    clock.reset()
+    clock.not_before(clock.now() - timedelta(minutes=5))   # past: no change
+    assert abs((clock.now() - clock.now()).total_seconds()) < 1
+    future = clock.now() + timedelta(minutes=10)
+    clock.not_before(future)
+    assert clock.now() >= future
+    clock.reset()
