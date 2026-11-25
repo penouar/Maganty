@@ -232,7 +232,7 @@ async def _begin_emergency(session: AsyncSession, alert: Alert, lang: str, *, un
     alert.escalated = alert.escalated or escalated
     prefix = i18n.t("no_answer", lang) if unanswered else ""
     if not wants:
-        alert.patient_message = "No emergency consent or caregivers are set up. Please call 15 yourself."
+        alert.patient_message = i18n.t("no_setup", lang)
         _close(alert)
         return
     for tool in wants:

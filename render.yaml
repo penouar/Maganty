@@ -1,0 +1,30 @@
+# Render Blueprint: one web service (Docker) + one PostgreSQL database.
+# Render dashboard -> New -> Blueprint -> pick this repository.
+services:
+  - type: web
+    name: maganty
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: maganty-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SEED_DEMO_DATA
+        value: "true"
+      - key: MODEL_PROVIDER
+        value: mock
+      # Demo mode: no real SMS or calls. Also keeps the simulator and "Reset demo" enabled.
+      - key: SIMULATE_PROVIDERS
+        value: "true"
+      - key: ALLOW_REAL_EMERGENCY_CALLS
+        value: "false"
+
+databases:
+  - name: maganty-db
+    plan: free
+    databaseName: maganty
+    user: maganty

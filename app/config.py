@@ -1,5 +1,7 @@
+import os
 from functools import lru_cache
 
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -46,6 +48,23 @@ class Settings(BaseSettings):
     call_retry_seconds: int = 10
     false_alarm_cooldown_seconds: int = 300
     simulated_delivery_seconds: int = 3
+
+
+    @field_validator("database_url")
+    @classmethod
+    def _async_driver(cls, v: str) -> str:
+        # Hosts like Render give "postgres://..." or "postgresql://..."; SQLAlchemy async needs the asyncpg driver.
+        for prefix in ("postgres://", "postgresql://"):
+            if v.startswith(prefix):
+                return "postgresql+asyncpg://" + v[len(prefix):]
+        return v
+
+    @field_validator("public_base_url")
+    @classmethod
+    def _render_url(cls, v: str) -> str:
+        # On Render, use the service's public https URL for the links in SMS messages.
+        ext = os.environ.get("RENDER_EXTERNAL_URL")
+        return ext.rstrip("/") if ext and v.startswith("http://localhost") else v.rstrip("/")
 
 
 @lru_cache

@@ -13,6 +13,16 @@ docker compose up --build
 Open **http://localhost:8000** → *Open the full demo*. API docs: http://localhost:8000/docs
 Demo accounts (password `demo1234`): `aalia@maganty.demo` (patient), `samira@maganty.demo`, `samir@maganty.demo` (caregivers).
 
+### Demo page
+The home page offers two ways to start a check-in:
+* **Watch reading**: type a heart rate and oxygen level. Abnormal values (HR >120 or <40, SpO₂ <92%) start the check-in
+  and the patient screen comes forward; normal values do nothing.
+* **"I don't feel well"**: the patient asks for help manually.
+
+**↺ Reset demo** (top right of the demo page, click twice) deletes every alert, reading and message, resets the
+simulated clock, and restores the demo patient's caregivers, medical plan and settings. Accounts are kept.
+API: `POST /simulator/reset` (only when `SIMULATE_PROVIDERS=true`).
+
 ### 2-minute demo script
 | Scenario | Do this in the simulator | What you see |
 |---|---|---|
@@ -60,5 +70,18 @@ the live API in this build – run your SRD test cases (100 runs each) before tr
 ```bash
 pip install -r requirements-dev.txt
 pytest                                   # SQLite, no setup
-TEST_DATABASE_URL=postgresql+asyncpg://maganty:maganty@localhost:5432/maganty_test pytest   # real PostgreSQL
+TEST_DATABASE_URL=postgresql+asyncpg://maganty:maganty@localhost:5433/maganty_test pytest   # real PostgreSQL
 ```
+
+## Deploy on Render
+The repo contains a Render Blueprint (`render.yaml`): one Docker web service + one free PostgreSQL database.
+1. Push this repository to GitHub.
+2. On https://dashboard.render.com: **New → Blueprint**, connect GitHub, pick the repository, then **Apply**.
+3. Wait for the build (about 3–5 min). Open `https://<service-name>.onrender.com`.
+
+What the blueprint sets: `DATABASE_URL` from the database (converted to the asyncpg driver automatically),
+a generated `JWT_SECRET`, demo data, mock AI, and simulated SMS/calls. SMS links use Render's public URL
+automatically (`RENDER_EXTERNAL_URL`). The app reads the port from `$PORT`.
+
+Free-plan notes: the web service sleeps after 15 min without traffic (the first request then takes ~1 min),
+and a free Render database expires after 30 days (create a new one, or upgrade).

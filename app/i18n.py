@@ -128,12 +128,57 @@ MESSAGES: dict[str, dict[str, str]] = {
         "fr": "Je n'ai pas pu finir la vérification. Je préviens vos proches.",
         "en": "I could not finish checking. I am telling your caregivers.",
     },
+    "no_setup": {
+        "darija": "ما كاين حتى واحد مسجل باش نخبروه. عيط للإسعاف (15) بوحدك.",
+        "fr": "Aucun proche ni consentement d'urgence configuré. Appelez le 15 vous-même.",
+        "en": "No emergency consent or caregivers are set up. Please call 15 yourself.",
+    },
     "unsure": {
         "darija": "ما متأكدش. كنفضل نخبرو المقربين.",
         "fr": "Je ne suis pas sûr. Je préfère prévenir vos proches.",
         "en": "I am not sure. To be safe, I will tell your caregivers.",
     },
 }
+
+
+# Delivery status shown to the patient. Honest wording: never imply help arrived without confirmation.
+ACTION_LABELS: dict[str, dict[str, str]] = {
+    "pending": {"darija": "كنتسناو", "fr": "En attente", "en": "Waiting"},
+    "sent": {"darija": "تصيفط (ما تأكدش الوصول)", "fr": "Envoyé (réception non confirmée)", "en": "Sent (delivery not confirmed)"},
+    "delivered": {"darija": "وصل (مازال ما تشافش)", "fr": "Reçu (pas encore lu)", "en": "Delivered (not yet seen)"},
+    "seen": {"darija": "تشاف (مازال ما تأكدش)", "fr": "Lu (pas encore confirmé)", "en": "Seen (not yet acknowledged)"},
+    "acknowledged": {"darija": "واحد من المقربين أكد", "fr": "Confirmé par un proche", "en": "Acknowledged by a caregiver"},
+    "declined": {"darija": "مرفوض", "fr": "Refusé", "en": "Declined"},
+    "cancelled": {"darija": "تلغى", "fr": "Annulé", "en": "Cancelled"},
+    "failed": {"darija": "ما خدمش", "fr": "Échec", "en": "Failed"},
+    "call_sent": {"darija": "تم الاتصال (ماكيعنيش بلي الإسعاف جاي)", "fr": "Appel passé (ne confirme pas l'arrivée des secours)",
+                  "en": "Call placed (this does not confirm help is on the way)"},
+    "call_failed": {"darija": "الاتصال ما خدمش من بعد بزاف د المحاولات", "fr": "Appel échoué après plusieurs essais",
+                    "en": "Call failed after several tries"},
+}
+
+
+def action_label(key: str, lang: str) -> str:
+    d = ACTION_LABELS[key]
+    return d.get(lang) or d["en"]
+
+
+def relocalize(text: str | None, lang: str) -> str | None:
+    """Patient messages are stored as text in the language active when they were written (sometimes two
+    messages joined). Swap every known message into `lang`, so a language change applies to an alert
+    that is already running. Unknown text (e.g. written by an LLM) is left as it is."""
+    if not text:
+        return text
+    variants = sorted(((v, d.get(lang) or d["en"]) for d in MESSAGES.values() for v in d.values()),
+                      key=lambda p: -len(p[0]))
+    out, parts = text, []
+    while out:
+        for src, dst in variants:
+            if out.startswith(src):
+                parts.append(dst); out = out[len(src):].lstrip(); break
+        else:
+            return text  # contains text we don't know: keep the original untouched
+    return " ".join(parts)
 
 
 def t(key: str, lang: str) -> str:

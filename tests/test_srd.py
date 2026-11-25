@@ -3,6 +3,7 @@ from app.config import get_settings
 from app.providers import SimulatedProvider
 
 from .conftest import answer, state, trigger
+from app import i18n
 
 
 def calls():
@@ -43,7 +44,8 @@ async def test_case2_edge_no_answer_is_emergency(api):
     st = await state(api)
     assert st["alert"]["state"] == "closed"
     call = next(a for a in st["alert"]["actions"] if a["tool"] == "place_call")
-    assert call["approval"] == "yes" and "does not confirm" in call["label"]
+    assert call["approval"] == "yes" and call["label"] == i18n.action_label("call_sent", "darija")
+    assert "does not confirm" in i18n.action_label("call_sent", "en")
 
 
 async def test_case3_dont_know_is_cautious_and_says_unsure(api):

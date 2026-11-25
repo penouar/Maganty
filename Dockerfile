@@ -10,4 +10,5 @@ COPY app ./app
 
 EXPOSE 8000
 # One worker on purpose: the deadline scheduler runs inside the app process.
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# Render (and most hosts) pass the port in $PORT; locally it is 8000.
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips=*"]

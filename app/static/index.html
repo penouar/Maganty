@@ -1,9 +1,45 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Maganty</title><link rel="stylesheet" href="style.css"></head>
-<body><header>Maganty · heart-alert system</header><main>
-<div class="card"><h2 style="margin-top:0">Demo</h2>
-<a class="big green" href="demo.html" style="text-decoration:none;text-align:center">Open the full demo (patient + watch + caregiver)</a>
-<p class="muted">Or open each screen on its own:</p>
-<div class="row"><a href="patient.html"><button class="small">Patient app</button></a><a href="simulator.html"><button class="small">Watch simulator</button></a><a href="caregiver.html"><button class="small">Caregiver app</button></a><a href="/docs"><button class="small">API docs</button></a></div></div>
-<div class="card"><b>Demo accounts</b> (password <code>demo1234</code>)
-<div class="kv"><b>Patient</b><span>aalia@maganty.demo</span><b>Caregiver</b><span>samira@maganty.demo</span><b>Caregiver</b><span>samir@maganty.demo</span></div>
-<p class="muted">Simulated providers: no real SMS or calls leave your machine unless SIMULATE_PROVIDERS=false.</p></div></main></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Maganty</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .starts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:var(--s3)}
+  .start{display:flex;flex-direction:column;gap:var(--s2);padding:var(--s4);border:2px solid var(--line);border-radius:var(--radius);
+    text-decoration:none;color:var(--ink);background:var(--surface);box-shadow:var(--shadow);transition:border-color .15s,background-color .15s}
+  .start:hover{border-color:var(--accent);background:var(--accent-soft);color:var(--ink)}
+  .start .big{font-size:40px;line-height:1}
+  .start b{font-size:var(--fs-lg)}
+  .links{display:flex;gap:var(--s3);flex-wrap:wrap}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <span class="brand"><span class="brand-mark" aria-hidden="true">♥</span>Maganty</span>
+</header>
+<main class="page" style="max-width:720px">
+  <div class="stack-lg">
+    <div class="stack-sm">
+      <h1>Try the demo</h1>
+      <p class="muted">Pick how the check-in starts.</p>
+    </div>
+    <div class="starts">
+      <a class="start" href="demo.html?start=reading">
+        <span class="big" aria-hidden="true">⌚</span><b>Watch reading</b><span class="muted">Enter a heart rate. Abnormal starts a check-in.</span></a>
+      <a class="start" href="demo.html?start=manual">
+        <span class="big" aria-hidden="true">✋</span><b>"I don't feel well"</b><span class="muted">The patient asks for help.</span></a>
+    </div>
+    <div class="links small">
+      <a href="demo.html">Open demo without starting</a>
+      <a href="patient.html">Patient app</a>
+      <a href="caregiver.html">Caregiver app</a>
+      <a href="simulator.html">Watch simulator</a>
+      <a href="/docs">API docs</a>
+    </div>
+    <p class="muted small">Demo password for all accounts: <code>demo1234</code>. SMS and calls are simulated.</p>
+  </div>
+</main>
+</body>
+</html>

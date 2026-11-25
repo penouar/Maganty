@@ -8,6 +8,7 @@ from app.models import Action, Approval
 from app.providers import SimulatedProvider
 
 from .conftest import answer, state, trigger
+from app import i18n
 
 
 def calls():
@@ -44,7 +45,9 @@ async def test_caregiver_flow_delivery_seen_acknowledged(api):
     assert "125 bpm" in body and "maps.google.com" in body and "Bisoprolol" in body  # usability F05 + F07
     # delivery is not confirmed at first
     act = (await state(api))["alert"]["actions"][0]
-    assert act["status"] == "sent" and "not confirmed" in act["label"]
+    # honest wording, shown in the patient's language (default darija)
+    assert act["status"] == "sent" and act["label"] == i18n.action_label("sent", "darija")
+    assert "not confirmed" in i18n.action_label("sent", "en")
     await api.tick(4)  # simulated delivery receipt
     assert (await state(api))["alert"]["actions"][0]["status"] == "delivered"
 
@@ -175,3 +178,18 @@ async def test_manual_help_button(api):
     r = await api.http.post("/alerts/manual", headers=api.aalia)
     assert r.status_code == 201
     assert (await state(api))["alert"]["question"]["text"]
+
+
+async def test_demo_reset_clears_alerts_and_keeps_demo_setup(api):
+    st = await to_caregiver_question(api)
+    await api.http.put("/me/settings", json={"language": "en"}, headers=api.aalia)
+    r = await api.http.post("/simulator/reset", headers=api.aalia)
+    assert r.status_code == 200, r.text
+    st = await state(api)
+    assert st["alert"] is None and st["language"] == "darija"
+    assert st["latest_reading"]["heart_rate"] == 72  # the seeded normal reading is back
+    assert SimulatedProvider.outbox == []
+    assert (await api.http.get("/caregiver/alerts", headers=api.samira)).json() == []
+    assert len((await api.http.get("/me/caregivers", headers=api.aalia)).json()) == 2  # caregivers kept
+    # tokens still work and a new check-in starts right away (no cool-down left over)
+    assert (await trigger(api))["triggered"] is True

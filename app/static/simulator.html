@@ -1,22 +1,141 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Watch simulator</title><link rel="stylesheet" href="style.css"></head>
-<body><header>Smartwatch simulator</header><main>
-<div id="loginbox" class="card" style="display:none"><b>Sign in as the patient</b><input id="em" type="email" value="aalia@maganty.demo"><input id="pw" type="password" value="demo1234"><button class="small fill" onclick="doLogin()">Sign in</button> <span id="le" class="err"></span></div>
-<div id="panel" style="display:none">
-<div class="card"><b>Send a reading</b><p class="muted">Presets follow the PRD (72, 130, 40 bpm) and the SRD oxygen test (88%).</p>
-<div class="row"><button class="small" onclick="send(72,97)">72 bpm · normal</button><button class="small" onclick="send(130,97)">130 bpm · fast</button></div>
-<div class="row"><button class="small" onclick="send(40,96)">40 bpm · slow</button><button class="small" onclick="send(80,88)">SpO₂ 88%</button></div>
-<div class="row"><input id="hr" type="number" value="125" min="20" max="250"><input id="sp" type="number" value="95" min="50" max="100"><button class="small fill" onclick="send(+hr.value,+sp.value)">Send</button></div>
-<label class="muted"><input type="checkbox" id="ff" checked> Fast-forward: pretend it already lasted 30 s</label>
-<div id="res" class="muted"></div></div>
-<div class="card"><b>Skip waiting</b> <span class="muted">(demo only)</span>
-<div class="row"><button class="small" onclick="skip(15)">+15 s (no answer)</button><button class="small" onclick="skip(11)">+11 s (cancel window)</button><button class="small" onclick="skip(121)">+2 min (no caregiver reply)</button></div></div>
-<div class="card"><b>Phone provider outbox</b> <span class="muted">(simulated SMS / calls)</span><pre id="out">-</pre></div></div></main>
-<script src="common.js"></script><script>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Maganty · Watch simulator</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .preset{white-space:normal;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:start;min-height:64px;padding:12px}
+  .preset .v{font-size:var(--fs-lg);font-weight:700;font-variant-numeric:tabular-nums}
+  .preset .d{font-size:var(--fs-sm);font-weight:500;color:var(--ink-2)}
+  .preset.is-abn{border-inline-start:4px solid var(--warn-fill)}
+  .msg{display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+  .msg:first-child{border-top:0;padding-top:0}
+  .msg-body{white-space:pre-wrap;word-break:break-word;font-size:var(--fs-sm)}
+  .outbox{max-height:360px;overflow:auto}
+  details>summary{cursor:pointer;font-weight:600;color:var(--accent);min-height:var(--tap);display:flex;align-items:center}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">⌚</span>Watch simulator</a>
+</header>
+
+<main id="main" class="page">
+  <section id="loginView" class="auth" hidden aria-labelledby="loginTitle">
+    <form id="loginForm" class="card card-lg stack" novalidate>
+      <h1 id="loginTitle">Sign in as the patient</h1>
+      <div class="field"><label for="em">Email</label><input id="em" class="input" type="email" autocomplete="username" value="aalia@maganty.demo"></div>
+      <div class="field"><label for="pw">Password</label><input id="pw" class="input" type="password" autocomplete="current-password" value="demo1234"></div>
+      <div id="loginErr" class="banner banner-error" role="alert" hidden></div>
+      <button id="loginBtn" class="btn btn-primary btn-lg btn-block" type="submit">Sign in</button>
+    </form>
+  </section>
+
+  <div id="panel" class="stack" hidden>
+    <section class="card stack" aria-labelledby="sendTitle">
+      <h2 id="sendTitle">Send a reading</h2>
+      <div class="grid-2">
+        <button class="btn preset" onclick="send(this,72,97)"><span class="v">72 bpm</span><span class="d">Normal</span></button>
+        <button class="btn preset is-abn" onclick="send(this,130,97)"><span class="v">130 bpm</span><span class="d">Too fast</span></button>
+        <button class="btn preset is-abn" onclick="send(this,40,96)"><span class="v">40 bpm</span><span class="d">Too slow</span></button>
+        <button class="btn preset is-abn" onclick="send(this,80,88)"><span class="v">SpO₂ 88%</span><span class="d">Low oxygen</span></button>
+      </div>
+      <div id="res" aria-live="polite"></div>
+      <details>
+        <summary>Custom values</summary>
+        <form id="custom" class="stack-sm" novalidate>
+          <div class="row" style="align-items:flex-start">
+            <div class="field grow"><label for="hr">Heart rate (bpm)</label><input id="hr" class="input" type="number" inputmode="numeric" value="125" min="20" max="250"></div>
+            <div class="field grow"><label for="sp">Oxygen (%)</label><input id="sp" class="input" type="number" inputmode="numeric" value="95" min="50" max="100"></div>
+          </div>
+          <span id="customErr" class="field-error" hidden></span>
+          <label class="check"><input type="checkbox" id="ff" checked><span>Skip the 30 s wait</span></label>
+          <button id="customBtn" class="btn btn-primary" type="submit">Send</button>
+        </form>
+      </details>
+    </section>
+
+    <section class="card stack-sm" aria-labelledby="skipTitle">
+      <h2 id="skipTitle">Skip time</h2>
+      <div class="row">
+        <button class="btn grow" onclick="skip(this,15)" title="Patient doesn't answer">+15 s</button>
+        <button class="btn grow" onclick="skip(this,11)" title="End the cancel window">+11 s</button>
+        <button class="btn grow" onclick="skip(this,121)" title="No caregiver confirms">+2 min</button>
+      </div>
+    </section>
+
+    <section class="card stack-sm" aria-labelledby="outTitle">
+      <div class="card-title" style="margin:0"><h2 id="outTitle">Sent messages</h2><span class="badge badge-info">Simulated</span></div>
+      <div id="out" class="outbox" aria-live="polite"></div>
+    </section>
+  </div>
+</main>
+
+<script src="common.js"></script>
+<script>
 const KEY='maganty_token_patient';
-async function doLogin(){try{await login(em.value,pw.value,KEY);init()}catch(e){le.textContent=e.message}}
-async function send(h,s){try{const r=await api('/simulator/reading',{method:'POST',body:{heart_rate:h,oxygen:s,fast_forward:ff.checked,latitude:33.5731,longitude:-7.5898}},KEY);res.textContent=r.triggered?'→ abnormal: check-in started':(r.abnormal_reason?'→ abnormal ('+r.abnormal_reason+') but no check-in (not sustained yet, active alert, or 5-min cool-down)':'→ normal reading')}catch(e){res.innerHTML='<span class=err>'+esc(e.message)+'</span>'}}
-async function skip(n){await api('/simulator/skip?seconds='+n,{method:'POST'},KEY)}
-async function poll(){try{const o=await api('/simulator/outbox',{},KEY);out.textContent=o.length?o.map(m=>(m.type==='call'?'📞 CALL ':'✉ SMS ')+'to '+m.to+(m.error?' ['+m.error+']':'')+'\n   '+m.body).join('\n\n'):'(nothing sent yet)'}catch(e){if(e.message==='auth')init()}}
-function init(){if(store(KEY)){loginbox.style.display='none';panel.style.display='block'}else{loginbox.style.display='block';panel.style.display='none'}}
-init();setInterval(poll,1500);
-</script></body></html>
+const inDemo=window.parent!==window;
+loginForm.onsubmit=async e=>{
+  e.preventDefault(); loginErr.hidden=true;
+  await withBusy(loginBtn,async()=>{
+    try{ await login(em.value.trim(),pw.value,KEY,'patient'); init(); }
+    catch(err){ loginErr.innerHTML='<span class="ico" aria-hidden="true">✕</span><span>'+esc(err.message)+'</span>'; loginErr.hidden=false; }
+  });
+};
+
+function result(kind,text){ res.innerHTML=`<div class="banner banner-${kind}"><span class="ico" aria-hidden="true">${{ok:'✓',warn:'⚠',info:'ℹ',error:'✕'}[kind]}</span><span>${text}</span></div>`; }
+
+// Abnormal reading -> the check-in starts, so take the user to the patient screen.
+function goToPatient(){
+  if(inDemo) window.parent.postMessage({type:'maganty:checkin'},location.origin);
+  else location.href='patient.html';
+}
+async function send(btn,h,s){
+  const fast=window.ff?ff.checked:true;
+  return withBusy(btn,async()=>{
+    try{
+      const r=await api('/simulator/reading',{method:'POST',body:{heart_rate:h,oxygen:s,fast_forward:fast,latitude:33.5731,longitude:-7.5898}},KEY);
+      if(r.triggered){ result('warn','Abnormal. Check-in started.'); goToPatient(); return 'started'; }
+      if(r.abnormal_reason){
+        const st=await api('/alerts/state',{},KEY);
+        if(st.alert&&st.alert.state!=='closed'){ result('info','A check-in is already running.'); goToPatient(); return 'running'; }
+        result('info','Abnormal, but no check-in yet (cool-down after a false alarm). Try again in a few minutes or use Skip time.');
+        return 'cooldown';
+      }
+      result('ok','Normal. Nothing happens.'); return 'normal';
+    }catch(e){ if(e.message==='auth') init(); else result('error',"Couldn't send: "+esc(e.message)); return 'error'; }
+  });
+}
+custom.onsubmit=e=>{
+  e.preventDefault();
+  const h=+hr.value, s=+sp.value;
+  const bad=!hr.value||h<20||h>250?[hr,'Heart rate must be 20–250.']:!sp.value||s<50||s>100?[sp,'Oxygen must be 50–100.']:null;
+  [hr,sp].forEach(i=>i.removeAttribute('aria-invalid'));
+  if(bad){ showFieldError(bad[0],customErr,bad[1]); bad[0].focus(); return; }
+  customErr.hidden=true; send(customBtn,h,s);
+};
+async function skip(btn,n){
+  await withBusy(btn,async()=>{
+    try{ await api('/simulator/skip?seconds='+n,{method:'POST'},KEY); toast('Skipped '+(n>=60?Math.round(n/60)+' min':n+' s')+'.','ok',2000); }
+    catch(e){ if(e.message==='auth') init(); else toast("Couldn't skip: "+e.message,'error'); }
+  });
+}
+async function poll(){
+  if(!store(KEY)) return;
+  try{
+    const o=await api('/simulator/outbox',{},KEY);
+    const h=o.length?o.slice().reverse().map(m=>`<div class="msg"><span class="t-ico ${m.error?'danger':m.type==='call'?'warn':''}" aria-hidden="true">${m.type==='call'?'📞':'✉'}</span>
+        <div class="grow"><div><b>${m.type==='call'?'Call':'SMS'}</b> <span class="muted small" dir="ltr">${esc(m.to)}</span>${m.error?` <span class="badge badge-danger">${esc(m.error)}</span>`:''}</div>
+        <div class="msg-body muted">${esc(m.body)}</div></div></div>`).join('')
+      :'<p class="muted">Nothing sent yet.</p>';
+    if(h!==poll._h){ out.innerHTML=h; poll._h=h; }
+  }catch(e){ if(e.message==='auth') init(); }
+}
+function init(){ const a=!!store(KEY); loginView.hidden=a; panel.hidden=!a; if(a) poll(); }
+init(); setInterval(poll,1500);
+</script>
+</body>
+</html>

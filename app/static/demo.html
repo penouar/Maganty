@@ -1,8 +1,176 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Maganty demo</title>
-<style>body{margin:0;font-family:system-ui;background:#17212b}.g{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;height:100vh;padding:8px}iframe{width:100%;height:100%;border:0;border-radius:12px;background:#fff}
-.c{display:flex;flex-direction:column;color:#fff;font-size:13px;min-height:0}.c div{padding:4px 2px}@media(max-width:1000px){.g{grid-template-columns:1fr;height:auto}iframe{height:90vh}}</style></head>
-<body><div class="g">
-<div class="c"><div>① Patient (Aalia)</div><iframe src="patient.html"></iframe></div>
-<div class="c"><div>② Smartwatch simulator</div><iframe src="simulator.html"></iframe></div>
-<div class="c"><div>③ Caregiver (Samira)</div><iframe src="caregiver.html"></iframe></div>
-</div></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Maganty · Live demo</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  body{display:flex;flex-direction:column;height:100vh;height:100dvh}
+  .bar{background:var(--surface);border-bottom:1px solid var(--line);padding:var(--s2) var(--s3)}
+  .scenarios{display:flex;gap:var(--s2);flex-wrap:wrap;align-items:center}
+  .scenarios .label{color:var(--ink-2);margin-inline-end:var(--s1)}
+  .scenarios .spacer{flex:1}
+  .btn[aria-expanded=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+  .reading-form{display:flex;gap:var(--s2);align-items:flex-end;flex-wrap:wrap;margin-top:var(--s2);padding-top:var(--s2);border-top:1px solid var(--line)}
+  .reading-form .field{width:130px}
+  .reading-form .hint{flex-basis:100%}
+  .tabs{display:none;gap:var(--s1);padding:var(--s2) var(--s3) 0}
+  .tab{flex:1;min-height:var(--tap);font:inherit;font-weight:600;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);border-radius:var(--radius-sm);cursor:pointer}
+  .tab[aria-selected=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+  .panes{flex:1;min-height:0;display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:var(--s3);padding:var(--s3)}
+  .pane{display:flex;flex-direction:column;min-height:0;gap:var(--s2)}
+  .pane-head{display:flex;align-items:center;gap:var(--s2)}
+  .pane-head h2{font-size:var(--fs-md)}
+  .pane iframe{flex:1;width:100%;min-height:0;border:1px solid var(--line);border-radius:var(--radius);background:var(--bg);box-shadow:var(--shadow);transition:box-shadow .3s}
+  .pane.flash iframe{box-shadow:0 0 0 4px var(--accent)}
+  @media (max-width:999px){
+    body{height:auto;min-height:100dvh}
+    .tabs{display:flex}
+    .panes{grid-template-columns:1fr;padding:var(--s2) var(--s3) var(--s3)}
+    .pane iframe{height:85vh;flex:none}
+    .pane:not(.active){display:none}
+    .pane-head{display:none}
+  }
+  @media (max-width:599px){
+    .scenarios .label,.scenarios .spacer{display:none}
+    .scenarios>.btn{flex:1 1 40%;white-space:normal}
+    .reading-form .field{flex:1;width:auto}
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">♥</span>Maganty <small>Demo</small></a>
+  <a class="btn btn-ghost" href="index.html">Home</a>
+</header>
+<div class="bar">
+  <div class="scenarios" role="group" aria-label="Start a scenario">
+    <span class="label small">Start:</span>
+    <button id="sReading" class="btn" type="button" aria-expanded="false" aria-controls="readingForm">⌚ Watch reading</button>
+    <button id="sManual" class="btn" type="button">✋ "I don't feel well"</button>
+    <span class="spacer"></span>
+    <button id="resetBtn" class="btn btn-ghost" type="button">↺ Reset demo</button>
+  </div>
+  <form id="readingForm" class="reading-form" hidden novalidate>
+    <div class="field"><label for="hr">Heart rate (bpm)</label><input id="hr" class="input" type="number" inputmode="numeric" min="20" max="250" placeholder="e.g. 130"></div>
+    <div class="field"><label for="sp">Oxygen (%)</label><input id="sp" class="input" type="number" inputmode="numeric" min="50" max="100" value="97"></div>
+    <button id="sendBtn" class="btn btn-primary" type="submit">Send reading</button>
+    <span id="formErr" class="field-error" hidden></span>
+    <span class="hint">Abnormal: heart rate above 120 or below 40, or oxygen below 92%.</span>
+  </form>
+</div>
+<div class="tabs" role="tablist" aria-label="Demo screens">
+  <button class="tab" role="tab" id="t0" aria-controls="p0" aria-selected="true">Patient</button>
+  <button class="tab" role="tab" id="t1" aria-controls="p1" aria-selected="false">Watch</button>
+  <button class="tab" role="tab" id="t2" aria-controls="p2" aria-selected="false">Caregiver</button>
+</div>
+<main class="panes">
+  <section class="pane" id="p0" role="tabpanel" aria-labelledby="t0">
+    <div class="pane-head"><h2>Patient</h2><span class="muted small">Aalia</span></div>
+    <iframe id="fPatient" title="Patient app"></iframe>
+  </section>
+  <section class="pane" id="p1" role="tabpanel" aria-labelledby="t1">
+    <div class="pane-head"><h2>Watch</h2><span class="muted small">simulator</span></div>
+    <iframe id="fSim" title="Smartwatch simulator"></iframe>
+  </section>
+  <section class="pane" id="p2" role="tabpanel" aria-labelledby="t2">
+    <div class="pane-head"><h2>Caregiver</h2><span class="muted small">Samira</span></div>
+    <iframe id="fCg" title="Caregiver app"></iframe>
+  </section>
+</main>
+<script src="common.js"></script>
+<script>
+const PK='maganty_token_patient', CK='maganty_token_caregiver';
+const tabs=[...document.querySelectorAll('.tab')];
+function select(tab){
+  tabs.forEach(t=>{ const on=t===tab; t.setAttribute('aria-selected',on); t.tabIndex=on?0:-1;
+    document.getElementById(t.getAttribute('aria-controls')).classList.toggle('active',on); });
+}
+tabs.forEach((t,i)=>{
+  t.onclick=()=>select(t);
+  t.onkeydown=e=>{ const d=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0; if(d){ const n=tabs[(i+d+tabs.length)%tabs.length]; select(n); n.focus(); } };
+});
+
+// Bring the patient screen forward: the check-in is the heart of the demo.
+function showPatient(){
+  select(tabs[0]);
+  const p=document.getElementById('p0'); p.classList.add('flash'); setTimeout(()=>p.classList.remove('flash'),1200);
+  fPatient.contentWindow.poll&&fPatient.contentWindow.poll();
+}
+window.addEventListener('message',e=>{ if(e.origin===location.origin&&e.data&&e.data.type==='maganty:checkin') showPatient(); });
+
+/* ---------- Scenario 1: the watch sends a reading you choose ---------- */
+function toggleForm(open){
+  readingForm.hidden=!open; sReading.setAttribute('aria-expanded',String(open));
+  if(open) hr.focus();
+}
+sReading.onclick=()=>toggleForm(readingForm.hidden);
+readingForm.onsubmit=e=>{
+  e.preventDefault();
+  const h=+hr.value, s=+sp.value;
+  [hr,sp].forEach(i=>i.removeAttribute('aria-invalid'));
+  const bad=!hr.value||h<20||h>250?[hr,'Enter a heart rate between 20 and 250.']:!sp.value||s<50||s>100?[sp,'Enter oxygen between 50 and 100.']:null;
+  if(bad){ showFieldError(bad[0],formErr,bad[1]); bad[0].focus(); return; }
+  formErr.hidden=true;
+  withBusy(sendBtn,async()=>{
+    const sim=fSim.contentWindow; if(!sim.send) return;
+    let r=await sim.send(null,h,s);      // the simulator posts 'maganty:checkin' when a check-in starts
+    if(r==='cooldown'){                  // FR6 cool-down after a false alarm: jump the simulated clock past it
+      await api('/simulator/skip?seconds=301',{method:'POST'},PK);
+      r=await sim.send(null,h,s);
+    }
+    if(r==='normal') toast(`${h} bpm, ${s}%: normal. No check-in.`,'ok',4000);
+    else if(r==='error') toast("Couldn't send the reading. Is the server running?",'error');
+  });
+};
+
+/* ---------- Scenario 2: the patient says they don't feel well ---------- */
+sManual.onclick=()=>withBusy(sManual,async()=>{
+  toggleForm(false);
+  try{
+    const st=await api('/alerts/state',{},PK);
+    if(!(st.alert&&st.alert.state!=='closed')){
+      if(!st.latest_reading) await api('/simulator/reading',{method:'POST',body:{heart_rate:72,oxygen:97,latitude:33.5731,longitude:-7.5898}},PK);
+      await api('/alerts/manual',{method:'POST'},PK);
+    }
+    showPatient();
+  }catch(e){ toast(e.message==='auth'?'Sign in as the patient first.':e.message,'error'); }
+});
+
+/* ---------- Reset: two-step so it can't happen by accident ---------- */
+let armed=null;
+resetBtn.onclick=()=>{
+  if(!armed){
+    resetBtn.textContent='Erase all alerts? Click again'; resetBtn.classList.replace('btn-ghost','btn-danger');
+    armed=setTimeout(disarm,4000); return;
+  }
+  disarm();
+  withBusy(resetBtn,async()=>{
+    try{
+      await api('/simulator/reset',{method:'POST'},PK);
+      toggleForm(false); hr.value='';
+      [fPatient,fSim,fCg].forEach(f=>f.contentWindow.location.reload());
+      select(tabs[0]);
+      toast('Fresh demo ready. Accounts and caregivers kept.','ok',4000);
+    }catch(e){ toast("Couldn't reset: "+e.message,'error'); }
+  });
+};
+function disarm(){ clearTimeout(armed); armed=null; resetBtn.textContent='↺ Reset demo'; resetBtn.classList.replace('btn-danger','btn-ghost'); }
+
+// Sign in the demo accounts so the demo starts with no forms.
+async function ensure(key,email,role){
+  if(store(key)) return;
+  try{ await login(email,'demo1234',key,role); }catch(e){ /* the screen shows its own sign-in form */ }
+}
+(async()=>{
+  await Promise.all([ensure(PK,'aalia@maganty.demo','patient'),ensure(CK,'samira@maganty.demo','caregiver')]);
+  fPatient.src='patient.html'; fSim.src='simulator.html'; fCg.src='caregiver.html';
+  select(tabs[0]);
+  const start=new URLSearchParams(location.search).get('start');
+  if(start==='reading') toggleForm(true);
+  else if(start==='manual'){ await new Promise(r=>fSim.addEventListener('load',r,{once:true})); sManual.click(); }
+})();
+</script>
+</body>
+</html>

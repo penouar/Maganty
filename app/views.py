@@ -27,11 +27,11 @@ STATUS_LABEL = {
 }
 
 
-def action_view(a: Action) -> dict:
-    label = STATUS_LABEL[a.status]
-    if a.tool == Tool.place_call:
-        label = {"sent": "Call placed (this does not confirm help is on the way)", "pending": "Waiting",
-                 "failed": "Call failed after several tries"}.get(a.status.value, label)
+def action_view(a: Action, lang: str = "en") -> dict:
+    key = a.status.value
+    if a.tool == Tool.place_call and key in ("sent", "failed"):
+        key = "call_" + key
+    label = i18n.action_label(key, lang)
     return {"action_id": a.action_id, "tool": a.tool.value, "status": a.status.value, "label": label,
             "attempts": a.attempts,
             "approval": (a.approval.decision.value if a.approval else None),
@@ -79,14 +79,18 @@ async def patient_state(session: AsyncSession, user: User) -> dict:
         out["alert"] = {
             "alert_id": alert.alert_id, "state": alert.state.value, "outcome": alert.outcome.value if alert.outcome else None,
             "stop_reason": alert.stop_reason.value if alert.stop_reason else None,
-            "uncertain": alert.uncertain, "escalated": alert.escalated, "message": alert.patient_message,
+            "uncertain": alert.uncertain, "escalated": alert.escalated, "message": i18n.relocalize(alert.patient_message, lang),
             "seconds_left": (max(0, int((clock.aware(alert.deadline_at) - now).total_seconds()))
                              if alert.deadline_at else None),
-            "question": ({"qa_id": q.qa_id, "text": q.question, "choices": json.loads(q.choices or "[]"),
+            "question": ({"qa_id": q.qa_id,
+                          # catalog questions are re-translated so a language change applies mid check-in
+                          "text": i18n.question_text(q.key, lang) if q.key in i18n.QUESTIONS else q.question,
+                          "choices": (i18n.question_choices(q.key, lang) if q.key in i18n.QUESTIONS
+                                      else json.loads(q.choices or "[]")),
                           "number": len(alert.questions)} if q and alert.state == AlertState.asking else None),
             "answers_recorded": len(answered),
             "last_answer_recorded": (i18n.t("recorded", lang) if answered and q is not None else None),
-            "actions": [action_view(a) for a in alert.actions],
+            "actions": [action_view(a, lang) for a in alert.actions],
         }
     return out
 

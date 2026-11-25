@@ -11,8 +11,9 @@ from ..db import get_session
 from ..models import Action, Notification, User
 from ..providers import SimulatedProvider
 from ..schemas import SimReadingIn
-from ..security import current_patient
+from ..security import current_patient, current_user
 from .patient import ingest_reading
+from ..seed import reset_demo
 
 router = APIRouter(tags=["integrations & demo"])
 
@@ -60,3 +61,12 @@ async def outbox(user: User = Depends(current_patient)):
     """What the simulated phone provider 'sent' (SMS and calls)."""
     _demo_only()
     return SimulatedProvider.outbox[-30:]
+
+
+@router.post("/simulator/reset")
+async def sim_reset(user: User = Depends(current_user), session: AsyncSession = Depends(get_session)):
+    """Demo helper: start a fresh demo. Deletes all alerts, readings and messages; keeps the accounts
+    and restores the demo patient's caregivers, medical plan and settings."""
+    _demo_only()
+    await reset_demo(session)
+    return {"reset": True}
