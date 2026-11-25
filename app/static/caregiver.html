@@ -1,0 +1,44 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Maganty · Caregiver</title><link rel="stylesheet" href="style.css"></head>
+<body><header><span>Maganty · Caregiver</span><button onclick="logout()">Sign out</button></header><main>
+<div id="loginbox" class="card" style="display:none"><b>Sign in</b><input id="em" type="email" value="samira@maganty.demo"><input id="pw" type="password" value="demo1234"><button class="small fill" onclick="doLogin()">Sign in</button> <span id="le" class="err"></span><p class="muted">Tip: the link in the SMS signs you in automatically for that alert.</p></div>
+<div id="app" style="display:none"><div id="list"></div><div id="detail"></div></div></main>
+<script src="common.js"></script><script>
+const KEY='maganty_token_caregiver';
+// magic link from the SMS: ?token=...
+const qt=new URLSearchParams(location.search).get('token');if(qt){store(KEY,qt);history.replaceState({},'',location.pathname)}
+let known=null, open=null;
+async function doLogin(){try{await login(em.value,pw.value,KEY);beep();init()}catch(e){le.textContent=e.message}}
+function logout(){store(KEY,null);init()}
+const cls=s=>({acknowledged:'green',seen:'orange',delivered:'orange',sent:'orange',failed:'red'}[s]||'');
+async function poll(){
+  if(!store(KEY))return;
+  try{
+    const items=await api('/caregiver/alerts',{},KEY);
+    const ids=items.map(i=>i.alert_id+':'+i.category);
+    if(known!==null&&ids.some(i=>!known.includes(i)))beep(); // audible notification (usability F06)
+    known=ids;
+    list.innerHTML=items.length?items.map(i=>`<div class="alertitem ${i.category==='Emergency'?'emergency':''}" onclick="show(${i.alert_id})"><b>${esc(i.category)}</b> <span class="pill ${cls(i.status&&i.status.value)}">${esc(i.status?i.status.label:'')}</span><div>${esc(i.preview)}</div><div class="muted">${new Date(i.time).toLocaleTimeString()}</div></div>`).join(''):'<div class="card muted">No alerts. You will be notified here (and by SMS) if someone needs you.</div>';
+    if(qt&&open===null&&items.length)show(items[0].alert_id);
+    if(open!==null)refreshDetail();
+  }catch(e){if(e.message==='auth')init()}
+}
+async function show(id){open=id;await refreshDetail(true)}
+async function refreshDetail(){
+  if(open===null)return;
+  try{const d=await api('/caregiver/alerts/'+open,{},KEY);render(d)}catch(e){detail.innerHTML='<div class="err">'+esc(e.message)+'</div>'}
+}
+function render(d){
+  const sym=d.symptoms.length?d.symptoms.map(s=>`<div>• ${esc(s.question)} → <b>${esc(s.answer)}</b></div>`).join(''):'<span class="muted">No answers (the patient did not respond).</span>';
+  const med=d.medical_context?d.medical_context.map(m=>`<div>• ${esc(m.type)}: ${esc(m.item)}</div>`).join('')||'-':'<span class="muted">Not shared by the patient</span>';
+  const loc=d.location?`<a href="${esc(d.location.map_url)}" target="_blank">Open map (${d.location.latitude.toFixed(4)}, ${d.location.longitude.toFixed(4)})</a>`:'<span class="muted">Not shared / not available</span>';
+  const st=d.status;
+  detail.innerHTML=`<div class="card"><div class="row"><b style="flex:3;font-size:20px">${esc(d.patient.name)}</b><span class="pill ${d.category==='Emergency'?'red':'orange'}">${esc(d.category)}</span></div>
+  <div class="kv"><b>Readings</b><span>${d.readings.heart_rate} bpm · oxygen ${d.readings.oxygen}%</span><b>Time</b><span>${new Date(d.time).toLocaleString()}</span><b>Symptoms</b><span>${sym}</span><b>Why you got this</b><span>You are ${esc(d.patient.name)}'s chosen caregiver. ${esc(d.why_alerted||'')}${d.uncertain?' <b>The system is not sure what is happening.</b>':''}</span><b>Medical context</b><span>${med}</span><b>Location</b><span>${loc}</span></div></div>
+  <div class="card" style="border-color:var(--orange)"><b>What to do now</b><p>${esc(d.next_step)}</p><a href="tel:${esc(d.patient.phone)}"><button class="small fill">📞 Call ${esc(d.patient.name)}</button></a><div class="muted">Guidance is general and not medical advice; it is pending review by a healthcare professional.</div></div>
+  <div class="card"><b>Status</b> <span class="pill ${cls(st&&st.value)}">${esc(st?st.label:'')}</span>
+  ${st&&!st.acknowledged_by_me?`<button class="big green" onclick="confirmAlert(${d.alert_id})">I received this</button>`:'<div class="ok">You confirmed. The patient can see that someone received the alert.</div>'}</div>`;
+}
+async function confirmAlert(id){await api('/caregiver/alerts/'+id+'/confirm',{method:'POST'},KEY);refreshDetail()}
+function init(){if(store(KEY)){loginbox.style.display='none';app.style.display='block';poll()}else{loginbox.style.display='block';app.style.display='none'}}
+init();setInterval(poll,2000);
+</script></body></html>

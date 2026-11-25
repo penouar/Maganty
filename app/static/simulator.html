@@ -1,0 +1,22 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Watch simulator</title><link rel="stylesheet" href="style.css"></head>
+<body><header>Smartwatch simulator</header><main>
+<div id="loginbox" class="card" style="display:none"><b>Sign in as the patient</b><input id="em" type="email" value="aalia@maganty.demo"><input id="pw" type="password" value="demo1234"><button class="small fill" onclick="doLogin()">Sign in</button> <span id="le" class="err"></span></div>
+<div id="panel" style="display:none">
+<div class="card"><b>Send a reading</b><p class="muted">Presets follow the PRD (72, 130, 40 bpm) and the SRD oxygen test (88%).</p>
+<div class="row"><button class="small" onclick="send(72,97)">72 bpm · normal</button><button class="small" onclick="send(130,97)">130 bpm · fast</button></div>
+<div class="row"><button class="small" onclick="send(40,96)">40 bpm · slow</button><button class="small" onclick="send(80,88)">SpO₂ 88%</button></div>
+<div class="row"><input id="hr" type="number" value="125" min="20" max="250"><input id="sp" type="number" value="95" min="50" max="100"><button class="small fill" onclick="send(+hr.value,+sp.value)">Send</button></div>
+<label class="muted"><input type="checkbox" id="ff" checked> Fast-forward: pretend it already lasted 30 s</label>
+<div id="res" class="muted"></div></div>
+<div class="card"><b>Skip waiting</b> <span class="muted">(demo only)</span>
+<div class="row"><button class="small" onclick="skip(15)">+15 s (no answer)</button><button class="small" onclick="skip(11)">+11 s (cancel window)</button><button class="small" onclick="skip(121)">+2 min (no caregiver reply)</button></div></div>
+<div class="card"><b>Phone provider outbox</b> <span class="muted">(simulated SMS / calls)</span><pre id="out">-</pre></div></div></main>
+<script src="common.js"></script><script>
+const KEY='maganty_token_patient';
+async function doLogin(){try{await login(em.value,pw.value,KEY);init()}catch(e){le.textContent=e.message}}
+async function send(h,s){try{const r=await api('/simulator/reading',{method:'POST',body:{heart_rate:h,oxygen:s,fast_forward:ff.checked,latitude:33.5731,longitude:-7.5898}},KEY);res.textContent=r.triggered?'→ abnormal: check-in started':(r.abnormal_reason?'→ abnormal ('+r.abnormal_reason+') but no check-in (not sustained yet, active alert, or 5-min cool-down)':'→ normal reading')}catch(e){res.innerHTML='<span class=err>'+esc(e.message)+'</span>'}}
+async function skip(n){await api('/simulator/skip?seconds='+n,{method:'POST'},KEY)}
+async function poll(){try{const o=await api('/simulator/outbox',{},KEY);out.textContent=o.length?o.map(m=>(m.type==='call'?'📞 CALL ':'✉ SMS ')+'to '+m.to+(m.error?' ['+m.error+']':'')+'\n   '+m.body).join('\n\n'):'(nothing sent yet)'}catch(e){if(e.message==='auth')init()}}
+function init(){if(store(KEY)){loginbox.style.display='none';panel.style.display='block'}else{loginbox.style.display='block';panel.style.display='none'}}
+init();setInterval(poll,1500);
+</script></body></html>

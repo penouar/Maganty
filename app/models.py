@@ -1,0 +1,253 @@
+"""Data model. Follows the ERD from the System Design, plus a few additions that the
+SRD / usability findings require (marked "ADDED")."""
+import enum
+from datetime import date, datetime
+
+from sqlalchemy import (
+    Boolean,
+    Date,
+    DateTime,
+    Enum,
+    Float,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from . import clock
+from .db import Base
+
+
+def utcnow() -> datetime:
+    return clock.now()
+
+
+def _enum(e: type[enum.Enum], name: str):
+    return Enum(e, name=name, values_callable=lambda x: [m.value for m in x])
+
+
+class Role(str, enum.Enum):
+    patient = "patient"
+    caregiver = "caregiver"
+
+
+class ItemType(str, enum.Enum):
+    medicine = "medicine"
+    restriction = "restriction"
+
+
+class Outcome(str, enum.Enum):
+    false_alarm = "false_alarm"
+    need_doctor = "need_doctor"
+    notify_caregiver = "notify_caregiver"
+    emergency = "emergency"
+
+
+class StopReason(str, enum.Enum):
+    decided = "decided"
+    limit = "limit"
+    no_answer = "no_answer"
+    patient_stopped = "patient_stopped"
+
+
+class AlertState(str, enum.Enum):
+    """ADDED: where the check-in is right now (drives the persisted deadlines)."""
+    asking = "asking"
+    awaiting_approval = "awaiting_approval"  # live Yes/No for the caregiver alert
+    cancel_window = "cancel_window"  # 10 s to cancel an emergency
+    awaiting_caregiver = "awaiting_caregiver"  # up to 2 min for first confirmation
+    calling = "calling"  # up to 3 call tries
+    closed = "closed"
+
+
+class Tool(str, enum.Enum):
+    send_caregiver_alert = "send_caregiver_alert"
+    place_call = "place_call"
+
+
+class ActionStatus(str, enum.Enum):
+    # ERD values: sent, declined, cancelled, failed.
+    # ADDED (PRD + usability study): pending, delivered, seen, acknowledged.
+    pending = "pending"
+    sent = "sent"
+    delivered = "delivered"
+    seen = "seen"
+    acknowledged = "acknowledged"
+    declined = "declined"
+    cancelled = "cancelled"
+    failed = "failed"
+
+
+class ApprovalMethod(str, enum.Enum):
+    live_yes_no = "live_yes_no"
+    setup_consent_cancel_window = "setup_consent_cancel_window"
+
+
+class ApprovalDecision(str, enum.Enum):
+    yes = "yes"
+    no = "no"
+    cancelled = "cancelled"
+
+
+class ReplyKind(str, enum.Enum):
+    seen = "seen"
+    acknowledged = "acknowledged"
+
+
+class User(Base):
+    __tablename__ = "users"
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    role: Mapped[Role] = mapped_column(_enum(Role, "role"))
+    phone: Mapped[str] = mapped_column(String(32))
+    email: Mapped[str | None] = mapped_column(String(200), unique=True)  # ADDED (login)
+    password_hash: Mapped[str | None] = mapped_column(String(200))  # ADDED (login)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    setting: Mapped["PatientSetting | None"] = relationship(back_populates="patient", uselist=False)
+
+
+class PatientSetting(Base):
+    __tablename__ = "patient_settings"
+    patient_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"), primary_key=True)
+    call_consent: Mapped[bool] = mapped_column(Boolean, default=False)
+    consent_date: Mapped[date | None] = mapped_column(Date)
+    # ADDED below
+    language: Mapped[str] = mapped_column(String(10), default="darija")  # darija | fr | en
+    share_location: Mapped[bool] = mapped_column(Boolean, default=True)
+    share_medical_context: Mapped[bool] = mapped_column(Boolean, default=True)
+    emergency_number: Mapped[str] = mapped_column(String(32), default="15")
+
+    patient: Mapped[User] = relationship(back_populates="setting")
+
+
+class CaregiverLink(Base):
+    __tablename__ = "caregiver_links"
+    __table_args__ = (UniqueConstraint("patient_id", "caregiver_id"),)
+    link_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    patient_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"), index=True)
+    caregiver_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"), index=True)
+
+    caregiver: Mapped[User] = relationship(foreign_keys=[caregiver_id])
+
+
+class Reading(Base):
+    __tablename__ = "readings"
+    reading_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"), index=True)
+    heart_rate: Mapped[int] = mapped_column(Integer)
+    oxygen: Mapped[int] = mapped_column(Integer)
+    time: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+    latitude: Mapped[float | None] = mapped_column(Float)  # ADDED (usability F07)
+    longitude: Mapped[float | None] = mapped_column(Float)  # ADDED
+
+
+class MedicalPlan(Base):
+    __tablename__ = "medical_plans"
+    plan_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"), index=True)
+    item_type: Mapped[ItemType] = mapped_column(_enum(ItemType, "item_type"))
+    item: Mapped[str] = mapped_column(String(200))
+
+
+class Alert(Base):
+    __tablename__ = "alerts"
+    alert_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"), index=True)
+    trigger_reading_id: Mapped[int] = mapped_column(ForeignKey("readings.reading_id"))
+    outcome: Mapped[Outcome | None] = mapped_column(_enum(Outcome, "outcome"))
+    stop_reason: Mapped[StopReason | None] = mapped_column(_enum(StopReason, "stop_reason"))
+    time: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # ADDED below
+    state: Mapped[AlertState] = mapped_column(_enum(AlertState, "alert_state"), default=AlertState.asking)
+    deadline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    trigger_source: Mapped[str] = mapped_column(String(20), default="watch")  # watch | manual
+    step_count: Mapped[int] = mapped_column(Integer, default=0)
+    uncertain: Mapped[bool] = mapped_column(Boolean, default=False)
+    escalated: Mapped[bool] = mapped_column(Boolean, default=False)
+    reason: Mapped[str | None] = mapped_column(Text)  # why this outcome (internal / for caregivers)
+    patient_message: Mapped[str | None] = mapped_column(Text)
+    latitude: Mapped[float | None] = mapped_column(Float)
+    longitude: Mapped[float | None] = mapped_column(Float)
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    trigger_reading: Mapped[Reading] = relationship(foreign_keys=[trigger_reading_id])
+    questions: Mapped[list["QuestionAnswer"]] = relationship(
+        back_populates="alert", order_by="QuestionAnswer.qa_id", cascade="all, delete-orphan"
+    )
+    actions: Mapped[list["Action"]] = relationship(
+        back_populates="alert", order_by="Action.action_id", cascade="all, delete-orphan"
+    )
+    patient: Mapped[User] = relationship(foreign_keys=[user_id])
+
+
+class QuestionAnswer(Base):
+    __tablename__ = "question_answers"
+    qa_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    alert_id: Mapped[int] = mapped_column(ForeignKey("alerts.alert_id"), index=True)
+    question: Mapped[str] = mapped_column(String(500))
+    answer: Mapped[str | None] = mapped_column(String(500))
+    # ADDED
+    key: Mapped[str] = mapped_column(String(60), default="free")
+    choices: Mapped[str | None] = mapped_column(Text)  # JSON list of {value,label}
+    asked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    alert: Mapped[Alert] = relationship(back_populates="questions")
+
+
+class Action(Base):
+    __tablename__ = "actions"
+    action_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    alert_id: Mapped[int] = mapped_column(ForeignKey("alerts.alert_id"), index=True)
+    tool: Mapped[Tool] = mapped_column(_enum(Tool, "tool"))
+    status: Mapped[ActionStatus] = mapped_column(_enum(ActionStatus, "action_status"), default=ActionStatus.pending)
+    time: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # ADDED
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    detail: Mapped[str | None] = mapped_column(Text)
+
+    alert: Mapped[Alert] = relationship(back_populates="actions")
+    approval: Mapped["Approval | None"] = relationship(back_populates="action", uselist=False)
+    replies: Mapped[list["CaregiverReply"]] = relationship(back_populates="action")
+    notifications: Mapped[list["Notification"]] = relationship(back_populates="action")
+
+
+class Approval(Base):
+    __tablename__ = "approvals"
+    approval_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    action_id: Mapped[int] = mapped_column(ForeignKey("actions.action_id"), unique=True)
+    method: Mapped[ApprovalMethod] = mapped_column(_enum(ApprovalMethod, "approval_method"))
+    decision: Mapped[ApprovalDecision] = mapped_column(_enum(ApprovalDecision, "approval_decision"))
+    time: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    action: Mapped[Action] = relationship(back_populates="approval")
+
+
+class CaregiverReply(Base):
+    __tablename__ = "caregiver_replies"
+    reply_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    action_id: Mapped[int] = mapped_column(ForeignKey("actions.action_id"), index=True)
+    caregiver_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"))
+    time: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    kind: Mapped[ReplyKind] = mapped_column(_enum(ReplyKind, "reply_kind"), default=ReplyKind.acknowledged)  # ADDED
+
+    action: Mapped[Action] = relationship(back_populates="replies")
+
+
+class Notification(Base):
+    """ADDED: one row per message sent to one caregiver, so delivery can be tracked
+    per caregiver (PRD: 'show what happened', delivered != seen != acknowledged)."""
+    __tablename__ = "notifications"
+    notification_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    action_id: Mapped[int] = mapped_column(ForeignKey("actions.action_id"), index=True)
+    caregiver_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"))
+    provider_sid: Mapped[str | None] = mapped_column(String(64), index=True)
+    status: Mapped[str] = mapped_column(String(20), default="sent")  # sent | delivered | failed
+    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    action: Mapped[Action] = relationship(back_populates="notifications")

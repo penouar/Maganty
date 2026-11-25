@@ -1,0 +1,62 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Maganty · Patient</title><link rel="stylesheet" href="style.css"></head>
+<body><header><span>Maganty</span><span><select id="lang" onchange="setLang()"><option value="darija">الدارجة</option><option value="fr">Français</option><option value="en">English</option></select> <button id="snd" onclick="toggleSound()">🔊</button></span></header>
+<main>
+<div id="loginbox" class="card" style="display:none"><b>Sign in</b><input id="em" type="email" value="aalia@maganty.demo"><input id="pw" type="password" value="demo1234"><button class="small fill" onclick="doLogin()">Sign in</button> <span id="le" class="err"></span></div>
+<div id="app" style="display:none">
+  <div id="circle" class="circle green"><span id="ctext"></span></div>
+  <div id="body"></div>
+  <div id="reading" class="muted" style="text-align:center;margin-top:10px"></div>
+</div></main>
+<script src="common.js"></script><script>
+const KEY='maganty_token_patient';
+const L={ // button labels
+ darija:{help:'بغيت المساعدة',stop:'وقف، أنا مزيان',yes:'إيه',no:'لا',cancel:'إلغاء',other:'جواب آخر…',send:'صيفط',status:'حالة التنبيه',hr:'القلب',noreading:'ما كاينش قراءة بعد',left:'ثانية',call:'نداء الإسعاف',cg:'تنبيه المقربين',tip:'ضغط على الزر الأخضر إلا بغيتي تهضر معايا'},
+ fr:{help:"J'ai besoin d'aide",stop:'Stop, je vais bien',yes:'Oui',no:'Non',cancel:'Annuler',other:'Autre réponse…',send:'Envoyer',status:"État de l'alerte",hr:'Cœur',noreading:'Aucune mesure',left:'s',call:"Appel d'urgence",cg:'Alerte aux proches',tip:''},
+ en:{help:'I need help',stop:"Stop, I'm OK",yes:'Yes',no:'No',cancel:'Cancel',other:'Something else…',send:'Send',status:'Alert status',hr:'Heart',noreading:'No reading yet',left:'s',call:'Emergency call',cg:'Caregiver alert',tip:''}};
+let S=null, sound=true, lastQ=null, deadline=0, lastBody='';
+function t(){return L[(S&&S.language)||'darija']}
+function toggleSound(){sound=!sound;snd.textContent=sound?'🔊':'🔇'}
+async function doLogin(){try{await login(em.value,pw.value,KEY);init()}catch(e){le.textContent=e.message}}
+async function setLang(){await api('/me/settings',{method:'PUT',body:{language:lang.value}},KEY);poll()}
+function speak(text){if(!sound||!window.speechSynthesis)return;const u=new SpeechSynthesisUtterance(text);const l=S.language;u.lang=l==='fr'?'fr-FR':l==='en'?'en-US':'ar-MA';speechSynthesis.cancel();speechSynthesis.speak(u)}
+async function post(path,body){try{S=await api(path,{method:'POST',body},KEY);render()}catch(e){if(e.message==='auth')init();else alert(e.message)}}
+function listen(){const R=window.SpeechRecognition||window.webkitSpeechRecognition;if(!R)return alert('Speech recognition is not available in this browser');const r=new R();r.lang=S.language==='fr'?'fr-FR':S.language==='en'?'en-US':'ar-MA';r.onresult=e=>{document.getElementById('free').value=e.results[0][0].transcript};r.start()}
+function pill(a){const c={acknowledged:'green',seen:'orange',delivered:'orange',sent:'orange',pending:'',declined:'',cancelled:'',failed:'red'}[a.status]||'';const n=a.tool==='place_call'?t().call:t().cg;return `<div class="status"><span>${n}</span><span class="pill ${c}">${esc(a.label)}</span></div>`}
+function render(){
+  if(!S)return;const a=S.alert,T=t(),rtl=S.language==='darija'?'rtl':'';
+  lang.value=S.language;circle.className='circle '+S.color;
+  ctext.textContent=a?(a.state==='asking'?'?':(a.message||'')):S.idle_message;
+  if(a&&a.state==='asking')ctext.textContent='?';
+  const r=S.latest_reading;reading.textContent=r?`${T.hr}: ${r.heart_rate} bpm · SpO₂ ${r.oxygen}%`:T.noreading;
+  deadline=a&&a.seconds_left!=null?Date.now()+a.seconds_left*1000:0;
+  let h='';
+  if(!a||a.state==='closed'){
+    if(a)h+=`<div class="card ${rtl}"><b>${esc(a.message||'')}</b></div>`+(a.actions.length?`<div class="card"><b>${T.status}</b>${a.actions.map(pill).join('')}</div>`:'');
+    h+=`<button class="big" onclick="post('/alerts/manual')">${T.help}</button>`;
+  }else if(a.state==='asking'&&a.question){
+    const q=a.question;
+    if(lastQ!==q.qa_id){lastQ=q.qa_id;speak(q.text)}
+    h+=(a.last_answer_recorded?`<div class="ok ${rtl}">${esc(a.last_answer_recorded)}</div>`:'');
+    h+=`<div class="card ${rtl}"><div class="muted">${q.number} / ${S.max_questions}</div><div class="q">${esc(q.text)}</div>`;
+    if(q.choices.length)h+=`<div class="choices">`+q.choices.map(c=>`<button class="big" onclick="post('/alerts/${a.alert_id}/answer',{qa_id:${q.qa_id},answer:'${esc(c.value)}'})">${esc(c.label)}</button>`).join('')+`</div>`;
+    h+=`<div class="row" style="margin-top:10px"><input id="free" type="text" placeholder="${T.other}"><button class="small" onclick="listen()">🎤</button><button class="small fill" onclick="sendFree(${a.alert_id},${q.qa_id})">${T.send}</button></div></div>`;
+    h+=`<div class="count" id="cd"></div><button class="big grey" onclick="post('/alerts/${a.alert_id}/stop')">${T.stop}</button>`;
+  }else if(a.state==='awaiting_approval'){
+    if(lastBody!==a.message){lastBody=a.message;speak(a.message)}
+    h+=`<div class="card ${rtl}"><div class="q">${esc(a.message)}</div></div><div class="choices"><button class="big green" style="color:#fff;border:0" onclick="post('/alerts/${a.alert_id}/approve',{approve:true})">${T.yes}</button><button class="big grey" style="color:#fff;border:0" onclick="post('/alerts/${a.alert_id}/approve',{approve:false})">${T.no}</button></div><div class="count" id="cd"></div>`;
+  }else if(a.state==='cancel_window'){
+    if(lastBody!==a.message){lastBody=a.message;speak(a.message)}
+    h+=`<div class="card ${rtl}"><div class="q">${esc(a.message)}</div></div><div class="count" id="cd"></div><button class="big red" onclick="post('/alerts/${a.alert_id}/cancel')">${T.cancel}</button>`;
+  }else{ // awaiting_caregiver / calling
+    h+=`<div class="card ${rtl}"><b>${esc(a.message||'')}</b></div>`+(a.state==='awaiting_caregiver'&&a.seconds_left!=null?`<div class="count" id="cd"></div>`:'');
+  }
+  if(a&&a.state!=='closed'&&a.actions.length)h+=`<div class="card"><b>${T.status}</b>${a.actions.map(pill).join('')}</div>`;
+  if(h!==render._h){body.innerHTML=h;render._h=h}
+  tickCd();
+}
+function tickCd(){const e=document.getElementById('cd');if(e&&deadline)e.textContent=Math.max(0,Math.ceil((deadline-Date.now())/1000))+' '+t().left}
+function sendFree(aid,qid){const v=document.getElementById('free').value.trim();if(v)post('/alerts/'+aid+'/answer',{qa_id:qid,answer:v})}
+async function poll(){if(!store(KEY))return;if(document.activeElement&&document.activeElement.id==='free')return;try{S=await api('/alerts/state',{},KEY);render()}catch(e){if(e.message==='auth')init()}}
+function init(){if(store(KEY)){loginbox.style.display='none';app.style.display='block';poll()}else{loginbox.style.display='block';app.style.display='none'}}
+init();setInterval(poll,1000);setInterval(tickCd,250);
+</script></body></html>
