@@ -9,11 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .. import clock, i18n
 from ..config import get_settings
 from ..models import (
-    Action, ActionStatus, Alert, AlertState, CaregiverLink, MedicalPlan, Notification,
+    Action, ActionStatus, Alert, AlertState, CaregiverLink, MedicalPlan,
     PatientSetting, QuestionAnswer, Reading, Tool, User,
 )
-from ..providers import SimulatedProvider, TwilioProvider, get_provider, resolve_call_target
-from ..security import make_link_token
+from .. import notify
+from ..providers import get_provider
 from .gate import require_yes
 from .model_interface import Facts, QA
 
@@ -79,40 +79,12 @@ def _maps_link(lat, lon) -> str:
     return f"https://maps.google.com/?q={lat},{lon}"
 
 
-def caregiver_message(patient: User, setting: PatientSetting | None, alert: Alert, plan: list[MedicalPlan],
-                      link: str, emergency: bool) -> str:
-    r = alert.trigger_reading
-    head = "MAGANTY EMERGENCY" if emergency else "MAGANTY alert"
-    parts = [f"{head}: {patient.name} may need help.", f"Heart rate {r.heart_rate} bpm, oxygen {r.oxygen}%."]
-    answers = [q for q in alert.questions if q.answer]
-    if answers:
-        parts.append("Reported: " + "; ".join(f"{q.key}={q.answer}" for q in answers if q.key != "free") + ".")
-    if alert.uncertain:
-        parts.append("The system is not sure what is happening.")
-    if setting and setting.share_medical_context and plan:
-        parts.append("Medical context: " + ", ".join(p.item for p in plan[:4]) + ".")
-    if setting and setting.share_location and alert.latitude is not None:
-        parts.append(f"Location: {_maps_link(alert.latitude, alert.longitude)}")
-    parts.append(f"Open: {link}")
-    return " ".join(parts)
-
-
 async def send_caregiver_alert(session: AsyncSession, alert: Alert, action: Action, *, emergency: bool) -> int:
-    """Sends the notification to ALL caregivers. Returns how many were sent."""
+    """In-app notification to ALL caregivers (phase 1: no SMS). Returns how many were notified.
+    'sent' only means it is in their inbox: delivery is confirmed later by their app."""
     require_yes(action)
     assert action.tool == Tool.send_caregiver_alert
-    provider = get_provider()
-    patient = alert.patient
-    setting = await session.get(PatientSetting, alert.user_id)
-    plan = await get_medical_plan(session, alert.user_id)
-    sent = 0
-    for cg in await _caregivers(session, alert.user_id):
-        token = make_link_token(cg.user_id, action.action_id)
-        link = f"{get_settings().public_base_url}/ui/caregiver.html?token={token}"
-        res = await provider.send_message(cg.phone, caregiver_message(patient, setting, alert, plan, link, emergency))
-        session.add(Notification(action_id=action.action_id, caregiver_id=cg.user_id, provider_sid=res.sid,
-                                 status="sent" if res.ok else "failed", sent_at=clock.now()))
-        sent += int(res.ok)
+    sent = await notify.notify_alert(session, alert, action, emergency=emergency)
     action.attempts += 1
     action.status = ActionStatus.sent if sent else ActionStatus.failed
     await session.flush()
@@ -134,15 +106,12 @@ async def place_call(session: AsyncSession, alert: Alert, action: Action) -> boo
     assert action.tool == Tool.place_call
     s = get_settings()
     setting = await session.get(PatientSetting, alert.user_id)
-    target, real = resolve_call_target(setting.emergency_number if setting else "15", s)
-    provider = get_provider()
-    if isinstance(provider, TwilioProvider) and not s.emergency_demo_number and not s.allow_real_emergency_calls:
-        provider = SimulatedProvider(s)  # safety switch: never dial the real emergency number by accident
-    res = await provider.place_call(target, call_message(alert.patient, alert, setting))
+    target = setting.emergency_number if setting else "15"
+    res = await get_provider().place_call(target, call_message(alert.patient, alert, setting))  # always simulated
     action.attempts += 1
     log = json.loads(action.detail or "[]")
     log.append({"attempt": action.attempts, "to": target, "ok": res.ok, "sid": res.sid, "error": res.error,
-                "real_emergency_number": real, "at": clock.now().isoformat()})
+                "simulated": True, "at": clock.now().isoformat()})
     action.detail = json.dumps(log)
     if res.ok:
         action.status = ActionStatus.sent

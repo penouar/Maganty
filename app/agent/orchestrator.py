@@ -10,13 +10,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from .. import clock, i18n
+from .. import clock, i18n, notify
 from ..config import get_settings
 from ..models import (
     Action, ActionStatus, Alert, AlertState, ApprovalDecision, ApprovalMethod, CaregiverLink, CaregiverReply,
-    Notification, Outcome, PatientSetting, Reading, ReplyKind, StopReason, Tool, User,
+    Outcome, PatientSetting, Reading, ReplyKind, StopReason, Tool, User,
 )
-from ..providers import SimulatedProvider, get_provider
 from . import gate, guardrails, tools
 from .model_interface import AgentModel, build_model
 
@@ -347,42 +346,35 @@ async def _try_call(session, alert: Alert, call: Action, lang: str):
     elif call.attempts >= s.call_max_tries:
         call.status = ActionStatus.failed
         call.next_attempt_at = None
-        await _sms_fallback(session, alert)  # NFR2: SMS with the location if the call fails
+        await _call_failed_fallback(session, alert)  # NFR2: tell every caregiver the call failed
         alert.patient_message = i18n.t("call_failed", lang)
         _close(alert)
     else:
         alert.deadline_at = call.next_attempt_at
 
 
-async def _sms_fallback(session, alert: Alert):
-    provider = get_provider()
-    setting = await session.get(PatientSetting, alert.user_id)
-    loc = f" Location: {tools._maps_link(alert.latitude, alert.longitude)}" if (
-        setting and setting.share_location and alert.latitude is not None) else ""
-    body = f"MAGANTY: the emergency call for {alert.patient.name} FAILED after several tries. Please call 15 now.{loc}"
-    for cg in await tools._caregivers(session, alert.user_id):
-        await provider.send_message(cg.phone, body)
+async def _call_failed_fallback(session, alert: Alert):
+    """NFR2: the emergency call failed after every try -> high-priority in-app notification to all caregivers."""
+    await notify.notify_call_failed(session, alert)
 
 
 # ---------------------------------------------------------------------------
 # caregiver feedback (delivery != seen != acknowledged)
 # ---------------------------------------------------------------------------
 def refresh_status(action: Action):
+    """Action status = the best state CONFIRMED by a caregiver's app (never assumed)."""
     if action.tool != Tool.send_caregiver_alert or action.status in (
             ActionStatus.pending, ActionStatus.declined, ActionStatus.cancelled):
         return
     kinds = {r.kind for r in action.replies}
-    st = {n.status for n in action.notifications}
     if ReplyKind.acknowledged in kinds:
         action.status = ActionStatus.acknowledged
     elif ReplyKind.seen in kinds:
         action.status = ActionStatus.seen
-    elif "delivered" in st:
+    elif any(n.delivered_at for n in action.notifications):
         action.status = ActionStatus.delivered
-    elif "sent" in st:
+    elif action.notifications:
         action.status = ActionStatus.sent
-    elif st and st == {"failed"}:
-        action.status = ActionStatus.failed
 
 
 async def caregiver_event(session: AsyncSession, action: Action, caregiver_id: int, kind: ReplyKind) -> None:
@@ -394,6 +386,7 @@ async def caregiver_event(session: AsyncSession, action: Action, caregiver_id: i
     reply = CaregiverReply(action_id=action.action_id, caregiver_id=caregiver_id, time=clock.now(), kind=kind)
     session.add(reply)
     action.replies.append(reply)
+    await notify.mark(session, caregiver_id, action.alert_id, seen=True, acknowledged=kind == ReplyKind.acknowledged)
     refresh_status(action)
     alert = await load_alert(session, action.alert_id)
     if kind == ReplyKind.acknowledged and alert.state == AlertState.awaiting_caregiver:
@@ -410,16 +403,6 @@ async def tick(session: AsyncSession) -> int:
     s = get_settings()
     now = clock.now()
     handled = 0
-
-    # simulated delivery receipts (a real provider calls the webhook instead)
-    if isinstance(get_provider(), SimulatedProvider):
-        due_n = (await session.execute(select(Notification).where(Notification.status == "sent"))).scalars().all()
-        for n in due_n:
-            if (now - clock.aware(n.sent_at)).total_seconds() >= s.simulated_delivery_seconds:
-                n.status = "delivered"
-                act = await session.get(Action, n.action_id, options=[selectinload(Action.notifications), selectinload(Action.replies)])
-                refresh_status(act)
-                handled += 1
 
     ids = (await session.execute(select(Alert.alert_id).where(
         Alert.state != AlertState.closed, Alert.deadline_at.is_not(None)))).scalars().all()

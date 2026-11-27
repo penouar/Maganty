@@ -84,3 +84,13 @@ async def answer(api, value):
                             headers=api.aalia)
     assert r.status_code == 200, r.text
     return r.json()
+
+
+async def notes(kind=None):
+    """In-app notifications (all recipients), oldest first, as the API shows them."""
+    from sqlalchemy import select
+    from app import notify
+    from app.models import Notification
+    async with get_sessionmaker()() as s:
+        rows = (await s.execute(select(Notification).order_by(Notification.notification_id))).scalars().all()
+    return [notify.view(n) for n in rows if kind is None or n.kind == kind]

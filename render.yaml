@@ -17,11 +17,9 @@ services:
         value: "true"
       - key: MODEL_PROVIDER
         value: mock
-      # Demo mode: no real SMS or calls. Also keeps the simulator and "Reset demo" enabled.
+      # Demo tools on (simulator, "Reset demo"). Caregivers are notified in the app; the 15 call is always simulated.
       - key: SIMULATE_PROVIDERS
         value: "true"
-      - key: ALLOW_REAL_EMERGENCY_CALLS
-        value: "false"
 
 databases:
   - name: maganty-db

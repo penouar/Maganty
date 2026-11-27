@@ -30,16 +30,13 @@
 <script src="common.js"></script>
 <script src="devices.js"></script>
 <script>
-// Magic link from the SMS: ?token=...
-const qt=new URLSearchParams(location.search).get('token');
-if(qt){ store(CK,qt); history.replaceState({},'',location.pathname); }
 Caregiver.attach(c); Caregiver.useHeart=true;
 function chrome(){
   langBar.querySelectorAll('[data-l]').forEach(b=>{ b.classList.toggle('on',b.dataset.l===UI.lang); b.setAttribute('aria-pressed',b.dataset.l===UI.lang); });
   bOut.textContent=tr('signOut');
 }
 langBar.onclick=e=>{ const l=e.target.dataset.l; if(!l) return; setLang(l); chrome(); c._html=null; Caregiver.render(); };
-bOut.onclick=()=>{ store(CK,null); Caregiver.C={loaded:false}; Caregiver.known=null; c._html=null; init(); };
+bOut.onclick=()=>{ Caregiver.disconnect(); store(CK,null); Caregiver.setOpen(null); Caregiver.C={loaded:false,notes:[],unread:0,view:'home',popup:null,live:null,openId:null}; c._html=null; init(); };
 loginForm.onsubmit=async e=>{
   e.preventDefault(); loginErr.hidden=true;
   await withBusy(loginBtn,async()=>{
@@ -47,7 +44,7 @@ loginForm.onsubmit=async e=>{
     catch(err){ loginErr.innerHTML='<span class="ico" aria-hidden="true">✕</span><span>'+esc(err.message)+'</span>'; loginErr.hidden=false; }
   });
 };
-Caregiver.onAuth=()=>init();
+Caregiver.onAuth=()=>{ Caregiver.disconnect(); init(); };
 function init(){ const a=!!store(CK); loginView.hidden=a; c.hidden=!a; bOut.hidden=!a; if(a) Caregiver.poll(); else em.focus(); }
 chrome(); Caregiver.render(); init(); setInterval(()=>Caregiver.poll(),1500);
 </script>

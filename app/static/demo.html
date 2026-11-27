@@ -108,7 +108,7 @@ bReset.onclick=()=>{
       UI.dismissed.clear(); store('maganty_dismissed','[]'); for(const k in CD) delete CD[k];
       openPanel(readingPanel,bReading,false); hr.value='';
       setLang(UI.lang); await api('/me/settings',{method:'PUT',body:{language:UI.lang}},PK);
-      Caregiver.known=null; await Promise.all([Patient.poll(),Caregiver.poll()]); rerender(); loadMsgs();
+      Caregiver.setOpen(null); Caregiver.C.notes=[]; Caregiver.acked.clear(); await Promise.all([Patient.poll(),Caregiver.poll()]); rerender(); loadMsgs();
       toast(tr('resetDone'),'ok',3000);
     }catch(err){ toast(err.message,'error'); }
   });

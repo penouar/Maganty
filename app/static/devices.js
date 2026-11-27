@@ -6,7 +6,13 @@ const PK = 'maganty_token_patient', CK = 'maganty_token_caregiver';
 
 /* ------------------------------------------------------------------ copy */
 const COPY = {
-en:{and:' and ',yourCg:'your caregivers',mon:'Monitoring on',pausedT:'Monitoring paused',idle:'All calm',idleS:'Your heart is steady.',
+en:{and:' and ',
+ what:'What to do now',gAtt:'Call {p}. If there is no answer, go to them or call 15. Then tap “I’m coming”.',gEm:'Emergency: 15 is being called. Call {p} and go to them if you can.',gLabel:'Guidance pending clinical review',
+ nAtt:'{p} needs attention',nEm:'Emergency: {p}',nFail:'Call to 15 failed for {p}',nFailB:'The automatic call failed. Call 15 now.',openAlert:'Open alert',later:'Later',notesT:'Notifications',noNotes:'No notifications yet.',
+ live:'Live',reconnecting:'Reconnecting…',back:'← Back',
+ r_pressed_emergency:'pressed the emergency button',r_asked_for_help:'said they don’t feel well',r_low_oxygen:'low oxygen',r_unusual_heart_rate:'unusual heart reading',
+ r_no_answer:'did not answer',r_not_sure:'unclear how they feel',r_emergency_symptom:'reported an emergency symptom',r_symptoms:'reported symptoms',r_no_caregiver_confirmed:'nobody confirmed in time',
+ rs_not_delivered:'Not delivered',rs_delivered:'Delivered, not opened',rs_seen:'Opened, not confirmed',rs_acknowledged:'Confirmed',yourCg:'your caregivers',mon:'Monitoring on',pausedT:'Monitoring paused',idle:'All calm',idleS:'Your heart is steady.',
  unusual:'Unusual reading',unusualS:'We are keeping an eye on it.',dont:"I don’t feel well",pause:'Pause monitoring',pauseShort:'⏸ Pause',resume:'Resume',
  pausedS:'Alerts are off until you resume.',sos:'Emergency 15',stopQ:"Stop, I’m OK",qn:'Question {n} of {m}',
  ask:'Tell {c}?',askS:'They get your location right away.',yes:'Yes, tell them',no:'Not now',
@@ -27,7 +33,13 @@ en:{and:' and ',yourCg:'your caregivers',mon:'Monitoring on',pausedT:'Monitoring
  hr:'Heart rate (bpm)',ox:'Oxygen (%)',send:'Send',hint:'Abnormal: above 120 or below 40 bpm, or oxygen below 92%.',
  errHr:'Heart rate must be 20–250.',errOx:'Oxygen must be 50–100.',normal:'{h} bpm, {o}%: normal. No check-in.',pausedToast:'Monitoring is paused: no check-in.',
  resetDone:'Fresh demo ready.',noMsgs:'Nothing sent yet.',lWatch:'Watch',lPhone:'{p}’s phone',sound:'Sound',lang:'Language',noReading:'No reading yet',signOut:'Sign out'},
-fr:{and:' et ',yourCg:'vos proches',mon:'Suivi actif',pausedT:'Suivi en pause',idle:'Tout est calme',idleS:'Votre cœur est stable.',
+fr:{and:' et ',
+ what:'Que faire maintenant',gAtt:'Appelez {p}. Sans réponse, allez sur place ou appelez le 15. Puis appuyez sur « J’arrive ».',gEm:'Urgence : le 15 est appelé. Appelez {p} et allez sur place si possible.',gLabel:'Conseils en attente de validation clinique',
+ nAtt:'{p} a besoin d’attention',nEm:'Urgence : {p}',nFail:'Échec de l’appel au 15 pour {p}',nFailB:'L’appel automatique a échoué. Appelez le 15 maintenant.',openAlert:'Ouvrir l’alerte',later:'Plus tard',notesT:'Notifications',noNotes:'Aucune notification.',
+ live:'En direct',reconnecting:'Reconnexion…',back:'← Retour',
+ r_pressed_emergency:'a appuyé sur Urgence',r_asked_for_help:'ne se sent pas bien',r_low_oxygen:'oxygène bas',r_unusual_heart_rate:'rythme cardiaque inhabituel',
+ r_no_answer:'pas de réponse',r_not_sure:'état incertain',r_emergency_symptom:'symptôme d’urgence signalé',r_symptoms:'symptômes signalés',r_no_caregiver_confirmed:'personne n’a confirmé à temps',
+ rs_not_delivered:'Non distribué',rs_delivered:'Reçu, pas ouvert',rs_seen:'Ouvert, pas confirmé',rs_acknowledged:'Confirmé',yourCg:'vos proches',mon:'Suivi actif',pausedT:'Suivi en pause',idle:'Tout est calme',idleS:'Votre cœur est stable.',
  unusual:'Mesure inhabituelle',unusualS:'Nous restons attentifs.',dont:'Je ne me sens pas bien',pause:'Mettre le suivi en pause',pauseShort:'⏸ Pause',resume:'Reprendre',
  pausedS:'Les alertes sont coupées jusqu’à la reprise.',sos:'Urgence 15',stopQ:'Stop, ça va',qn:'Question {n} sur {m}',
  ask:'Prévenir {c} ?',askS:'Ils reçoivent votre position tout de suite.',yes:'Oui, prévenir',no:'Pas maintenant',
@@ -48,7 +60,13 @@ fr:{and:' et ',yourCg:'vos proches',mon:'Suivi actif',pausedT:'Suivi en pause',i
  hr:'Rythme (bpm)',ox:'Oxygène (%)',send:'Envoyer',hint:'Anormal : plus de 120 ou moins de 40 bpm, ou oxygène sous 92 %.',
  errHr:'Le rythme doit être entre 20 et 250.',errOx:'L’oxygène doit être entre 50 et 100.',normal:'{h} bpm, {o} % : normal. Pas de vérification.',pausedToast:'Suivi en pause : pas de vérification.',
  resetDone:'Nouvelle démo prête.',noMsgs:'Rien n’a été envoyé.',lWatch:'Montre',lPhone:'Téléphone de {p}',sound:'Son',lang:'Langue',noReading:'Pas encore de mesure',signOut:'Se déconnecter'},
-darija:{and:' و ',yourCg:'المقربين',mon:'المراقبة خدامة',pausedT:'المراقبة موقوفة',idle:'كلشي هادي',idleS:'قلبك مستقر.',
+darija:{and:' و ',
+ what:'شنو دير دابا',gAtt:'عيط لـ {p}. إلا ما كاينش جواب، سير للدار ولا عيط للـ15. من بعد كليكي على «غادي نجي دابا».',gEm:'طوارئ: كنعيطو للـ15. عيط لـ {p} وسير إلا قدرتي.',gLabel:'النصائح فانتظار المراجعة الطبية',
+ nAtt:'تنبيه: {p}',nEm:'طوارئ: {p}',nFail:'العيطة للـ15 ما خدماتش ({p})',nFailB:'العيطة الأوتوماتيكية ما خدماتش. عيط للـ15 دابا.',openAlert:'حل التنبيه',later:'من بعد',notesT:'الإشعارات',noNotes:'ما كاين حتى إشعار.',
+ live:'مباشر',reconnecting:'كنعاودو الاتصال…',back:'← رجوع',
+ r_pressed_emergency:'تكليكا على الطوارئ',r_asked_for_help:'«ما حاسش براسي مزيان»',r_low_oxygen:'الأوكسجين ناقص',r_unusual_heart_rate:'دقات القلب ماشي عادية',
+ r_no_answer:'ما كاينش جواب',r_not_sure:'الحالة ماشي واضحة',r_emergency_symptom:'عرض خطير',r_symptoms:'أعراض',r_no_caregiver_confirmed:'حتى واحد ما أكد فالوقت',
+ rs_not_delivered:'ما وصلش',rs_delivered:'وصل، ما تحلش',rs_seen:'تحل، ما تأكدش',rs_acknowledged:'تأكد',yourCg:'المقربين',mon:'المراقبة خدامة',pausedT:'المراقبة موقوفة',idle:'كلشي هادي',idleS:'قلبك مستقر.',
  unusual:'قراية ماشي عادية',unusualS:'كنتبعو الحالة.',dont:'ما حاسش براسي مزيان',pause:'وقف المراقبة',pauseShort:'⏸ وقف',resume:'رجع المراقبة',
  pausedS:'التنبيهات موقوفة حتى ترجعها.',sos:'طوارئ 15',stopQ:'وقف، أنا لاباس',qn:'سؤال {n} من {m}',
  ask:'نعلمو {c}؟',askS:'غادي توصلهم بلاصتك دابا.',yes:'إيه، علمهم',no:'ماشي دابا',
@@ -196,8 +214,11 @@ function renderPatient(el, S) {
     mid = NUM('s') + `<div class="q">${esc(tr('ask', { c: names(S.caregivers) }))}</div><div class="sub">${tr('askS')}</div>` + TB(key);
     bot = B('pri', tr('yes'), 'approve', 'true') + B('', tr('no'), 'approve', 'false') + SOS();
   } else if (v.kind === 'waiting') {
-    mid = NUM('s') + `<div class="q">${esc(tr('wait', { c: names(S.caregivers) }))}</div><div class="sub">${tr('waitS')}</div>
-          <div class="num" style="color:var(--d-bad)"><span style="font-size:44px;font-weight:700">${CDN(key)}</span></div>` + TB(key);
+    const cga = (v.a.actions || []).find(x => x.tool === 'send_caregiver_alert');
+    const rec = cga && cga.recipients && cga.recipients.length ? `<div class="box">${cga.recipients.map(r =>
+      `<div class="rec"><b>${esc(r.name)}</b><span class="chip ${r.status}">${tr('rs_' + r.status)}</span></div>`).join('')}</div>` : '';
+    mid = NUM('s') + `<div class="q m">${esc(tr('wait', { c: names(S.caregivers) }))}</div>` + rec
+        + `<div class="tm" style="color:var(--d-bad)">${tr('waitS')} ${CDN(key, 's')}</div>` + TB(key);
     bot = SOS();
   } else if (v.kind === 'cancel') {
     mid = `<div class="q">${tr('emg')}</div><div class="big">${CDN(key)}</div><div class="sub">${tr('emgS')}</div>`;
@@ -307,61 +328,138 @@ function whyBullets(d) {
   if (d.escalated && d.trigger_source !== 'sos') out.push(tr('wLate'));
   return out;
 }
+function noteText(n) {
+  const d = n.data || {}, p = d.patient || '';
+  const title = d.category === 'call_failed' ? tr('nFail', { p }) : d.category === 'emergency' ? tr('nEm', { p }) : tr('nAtt', { p });
+  if (d.category === 'call_failed') return [title, tr('nFailB')];
+  const body = (d.reasons || []).map(k => tr('r_' + k)).join(', ');
+  return [title, body ? body.charAt(0).toUpperCase() + body.slice(1) + '.' : ''];
+}
 function renderCaregiver(el, C) {
   if (!C.loaded) return paint(el, '<div class="skel"></div>');
   const me = esc(C.me || ''), P = C.patient, d = C.detail;
-  const p = esc((d && d.patient.name) || (P && P.name) || '');
-  const top = `<div class="top"><b>${me}</b><span>${P && P.paused ? tr('pausedT') : ''}</span></div>`;
+  const bell = `<button type="button" class="bell" data-act="list" aria-label="${tr('notesT')}${C.unread ? ' (' + C.unread + ')' : ''}">🔔${C.unread ? `<span class="nb">${C.unread}</span>` : ''}</button>`;
+  const liveDot = C.live == null ? '' : `<span class="live ${C.live ? 'on' : ''}">● ${C.live ? tr('live') : tr('reconnecting')}</span>`;
+  const top = `<div class="top"><b>${me}</b><span class="tr">${P && P.paused ? tr('pausedT') + ' · ' : ''}${liveDot}${bell}</span></div>`;
   let mid, bot = '', bad = false, scroll = false;
-  const why = () => `<div class="box"><b>${tr('wt')}</b>${whyBullets(d).map(x => `<div>• ${esc(x)}</div>`).join('')}${d.medical_context && d.medical_context.length ? `<div class="sub" style="font-size:13px">${tr('med')}: ${d.medical_context.map(m => esc(m.item)).join(' · ')}</div>` : ''}</div>`;
-  const loc = () => d.location ? `<div class="box"><b>${tr('loc')}</b>${MAP()}<a href="${esc(d.location.map_url)}" target="_blank" rel="noopener">${tr('openMap')}</a></div>` : `<div class="box"><b>${tr('loc')}</b><span class="sub">${tr('noLoc')}</span></div>`;
-  const callBtn = () => `<a class="dbtn" href="tel:${esc(d.patient.phone)}">${esc(tr('cCallP', { p: d.patient.name }))}</a>`;
-  if (!d) {
+  if (C.view === 'list') {
+    scroll = true;
+    mid = `<div class="q m">${tr('notesT')}</div>` + (C.notes.length ? C.notes.map(n => {
+      const [t1, t2] = noteText(n);
+      return `<button type="button" class="note ${n.priority} ${n.seen_at ? '' : 'unread'}" data-act="open" data-arg="${n.alert_id || ''}">
+        <b>${esc(t1)}</b><span>${esc(t2)}</span><small>${esc(timeAgo(n.created_at))}</small></button>`;
+    }).join('') : `<div class="sub">${tr('noNotes')}</div>`);
+    bot = B('', tr('back'), 'home');
+  } else if (!d) {
     const r = P && P.latest_reading, odd = r && !P.paused && (r.heart_rate > 120 || r.heart_rate < 40 || r.oxygen < 92);
     const pn = (P && P.name) || '';
     bad = !!odd;
     mid = NUM() + G() + `<div class="q m">${esc(P && P.paused ? tr('cPaused', { p: pn }) : odd ? tr('cOdd', { p: pn }) : tr('cIdle', { p: pn }))}</div>
           <div class="sub">${esc(P && P.paused ? tr('cPausedS') : odd ? tr('cOddS', { p: pn }) : r ? tr('cIdleS') : tr('noReading'))}</div>`;
   } else {
+    const why = () => `<div class="box"><b>${tr('wt')}</b>${whyBullets(d).map(x => `<div>• ${esc(x)}</div>`).join('')}${d.medical_context && d.medical_context.length ? `<div class="sub" style="font-size:13px">${tr('med')}: ${d.medical_context.map(m => esc(m.item)).join(' · ')}</div>` : ''}</div>`;
+    const loc = () => d.location ? `<div class="box"><b>${tr('loc')}</b>${MAP()}<a href="${esc(d.location.map_url)}" target="_blank" rel="noopener">${tr('openMap')}</a></div>` : `<div class="box"><b>${tr('loc')}</b><span class="sub">${tr('noLoc')}</span></div>`;
+    const guide = () => `<div class="box"><b>${tr('what')}</b><div>${esc(tr(d.category === 'Emergency' ? 'gEm' : 'gAtt', { p: d.patient.name }))}</div><div class="pending">${tr('gLabel')}</div></div>`;
+    const callBtn = () => `<a class="dbtn" href="tel:${esc(d.patient.phone)}">${esc(tr('cCallP', { p: d.patient.name }))}</a>`;
     const st = d.status || {}, mine = st.acknowledged_by_me, key = 'c' + d.alert_id;
     if (d.seconds_left != null) cdSet(key, d.seconds_left);
     if (mine) { mid = NUM() + G() + `<div class="q">${tr('cCome')}</div><div class="sub">${esc(tr('cComeS', { p: d.patient.name }))}</div>`; bot = callBtn() + (d.state === 'closed' ? B('', tr('okb'), 'dismiss') : ''); }
     else if (d.state !== 'closed') {
       bad = true; scroll = true;
       const head = d.state === 'calling' ? tr('cCalling', { p: d.patient.name }) : tr('cAl', { p: d.patient.name });
-      mid = `<div class="q m">${esc(head)}</div>` + why() + loc() + (d.seconds_left != null ? `<div class="tm">${tr('cd')} ${CDN(key, 's')}</div>` : '');
+      mid = `<div class="q m">${esc(head)}</div>` + guide() + why() + loc() + (d.seconds_left != null ? `<div class="tm">${tr('cd')} ${CDN(key, 's')}</div>` : '');
       bot = (d.status ? B('pri', tr('cGo'), 'confirm') : '') + callBtn();
     } else if (d.call_status === 'sent' || d.call_status === 'failed') {
       bad = true; scroll = true;
-      mid = `<div class="q m">${esc(tr('cCalled', { p: d.patient.name }))}</div>` + why() + loc(); bot = callBtn() + B('', tr('okb'), 'dismiss');
+      mid = `<div class="q m">${esc(tr(d.call_status === 'failed' ? 'nFail' : 'cCalled', { p: d.patient.name }))}</div>` + guide() + why() + loc(); bot = callBtn() + B('', tr('okb'), 'dismiss');
     } else if (d.outcome === 'false_alarm') { mid = NUM() + G() + `<div class="q m">${esc(tr('cCancel', { p: d.patient.name }))}</div><div class="sub">${tr('cCancelS')}</div>`; bot = B('', tr('okb'), 'dismiss'); }
     else if (st.value === 'acknowledged') { mid = `<div class="q m">${tr('cOther')}</div>` + why(); bot = callBtn() + B('', tr('okb'), 'dismiss'); scroll = true; }
     else { mid = `<div class="q m">${tr('cClosed')}</div>` + why(); bot = B('', tr('okb'), 'dismiss'); scroll = true; }
   }
-  paint(el, top + `<div class="mid${scroll ? ' scroll' : ''}">${mid}</div><div class="bot">${bot}</div>`, bad);
+  // pop-up: stays until acted on ("Open alert"); only normal-priority ones can be put off with "Later"
+  const n = C.popup, em = !!(n && n.priority === 'emergency');
+  let pop = '';
+  if (n) {
+    const [t1, t2] = noteText(n);
+    pop = `<div class="pop ${em ? 'em' : ''}" role="alertdialog" aria-modal="true" aria-labelledby="pop${n.notification_id}">
+      <div class="pop-card"><div class="pop-ico" aria-hidden="true">${em ? '🚨' : '🔔'}</div><div class="q m" id="pop${n.notification_id}">${esc(t1)}</div>
+      <div class="sub">${esc(t2)}</div>${B('pri', tr('openAlert'), 'open', n.alert_id || '')}${em ? '' : `<button type="button" class="lnk" data-act="later">${tr('later')}</button>`}</div></div>`;
+  }
+  paint(el, top + `<div class="mid${scroll ? ' scroll' : ''}">${mid}</div><div class="bot">${bot}</div>` + pop, bad || em);
+  if (n && el._popFocus !== n.notification_id) {
+    el._popFocus = n.notification_id;
+    const b = el.querySelector('.pop [data-act=open]'); if (b) b.focus({ preventScroll: true });
+  }
 }
 const Caregiver = {
-  C: { loaded: false }, known: null, el: null, busy: false, n: 0,
-  attach(el) { this.el = el; el.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) this.act(b.dataset.act, b); }); },
-  render() { if (this.el) renderCaregiver(this.el, this.C); if (this.useHeart && this.C.patient) heartFrom(this.C.patient.latest_reading, this.C.patient.paused); },
+  C: { loaded: false, notes: [], unread: 0, view: 'home', popup: null, live: null, openId: +(store('maganty_c_open') || 0) || null },
+  el: null, busy: false, es: null, acked: new Set(), alarm: null, lastPop: null,
+  attach(el) { this.el = el; el.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) this.act(b.dataset.act, b.dataset.arg, b); }); },
+  render() {
+    if (this.useHeart && this.C.patient) heartFrom(this.C.patient.latest_reading, this.C.patient.paused);
+    this.C.popup = this.pickPopup(); this.alarmFor(this.C.popup);
+    if (this.el) renderCaregiver(this.el, this.C);
+  },
+  pickPopup() {
+    return this.C.notes.find(n => !n.seen_at && n.alert_id && n.alert_id !== this.C.openId
+      && (n.priority === 'emergency' || !UI.dismissed.has('n' + n.notification_id))) || null;
+  },
+  alarmFor(n) {  // sound + vibration while an emergency pop-up is up; one chime for a normal one
+    const id = n ? n.notification_id : null;
+    if (id === this.lastPop) return;
+    this.lastPop = id; clearInterval(this.alarm); this.alarm = null;
+    if (!n) return;
+    const ring = () => { if (UI.sound) beep(); if (navigator.vibrate) { try { navigator.vibrate(n.priority === 'emergency' ? [400, 150, 400, 150, 400] : 200); } catch (e) { /* not allowed yet */ } } };
+    ring();
+    if (n.priority === 'emergency') this.alarm = setInterval(ring, 2500);
+  },
+  async ack(n) {  // the only proof of delivery: this app received it
+    if (n.delivered_at || this.acked.has(n.notification_id)) return;
+    this.acked.add(n.notification_id);
+    try { await api(`/notifications/${n.notification_id}/delivered`, { method: 'POST' }, CK); } catch (e) { this.acked.delete(n.notification_id); }
+  },
+  connect() {
+    if (this.es || !window.EventSource || !store(CK)) return;
+    const es = new EventSource('/notifications/stream?token=' + encodeURIComponent(store(CK)));
+    this.es = es;
+    es.onopen = () => { this.C.live = true; this.render(); };
+    es.addEventListener('notification', e => {
+      const n = JSON.parse(e.data); this.ack(n);
+      if (!this.C.notes.some(x => x.notification_id === n.notification_id)) { this.C.notes.unshift(n); if (!n.seen_at) this.C.unread++; }
+      this.render(); this.poll();
+    });
+    es.onerror = () => {
+      this.C.live = false; this.render();
+      if (es.readyState === EventSource.CLOSED) { this.es = null; setTimeout(() => this.connect(), 5000); }
+    };
+  },
+  disconnect() { if (this.es) this.es.close(); this.es = null; clearInterval(this.alarm); this.alarm = null; this.lastPop = null; },
   async poll() {
     if (!store(CK) || this.busy) return;
     try {
       if (!this.C.me) { const m = await api('/auth/me', {}, CK); this.C.me = m.name; }
-      { const ps = await api('/caregiver/patients', {}, CK); this.C.patient = ps[0] || null; }
-      const list = await api('/caregiver/alerts', {}, CK);
-      const ids = list.map(i => i.alert_id + ':' + i.category);
-      if (this.known && ids.some(i => !this.known.includes(i))) beep();
-      this.known = ids;
-      const top = list[0];
-      const recent = top && (top.state !== 'closed' || (Date.now() - new Date(top.time).getTime() < 15 * 60 * 1000)) && !UI.dismissed.has('c' + top.alert_id);
-      this.C.detail = recent ? await api('/caregiver/alerts/' + top.alert_id, {}, CK) : null;
-      this.C.loaded = true; this.render();
+      const ps = await api('/caregiver/patients', {}, CK); this.C.patient = ps[0] || null;
+      const inbox = await api('/notifications', {}, CK);   // fallback when the live stream is down; survives reloads
+      this.C.notes = inbox.items; this.C.unread = inbox.unread;
+      inbox.items.forEach(n => this.ack(n));
+      this.C.detail = this.C.openId ? await api('/caregiver/alerts/' + this.C.openId, {}, CK).catch(() => null) : null;
+      if (this.C.openId && !this.C.detail) this.setOpen(null);
+      this.C.loaded = true; this.render(); this.connect();
     } catch (e) { if (e.message === 'auth' && this.onAuth) this.onAuth(); }
   },
-  async act(name, btn) {
-    const d = this.C.detail; if (!d) return;
-    if (name === 'dismiss') { dismiss('c' + d.alert_id); this.C.detail = null; this.el._html = null; return this.render(); }
+  setOpen(id) { this.C.openId = id || null; store('maganty_c_open', id ? String(id) : null); },
+  async act(name, arg, btn) {
+    const d = this.C.detail;
+    if (name === 'list') { this.C.view = this.C.view === 'list' ? 'home' : 'list'; return this.render(); }
+    if (name === 'home') { this.C.view = 'home'; return this.render(); }
+    if (name === 'later') { if (this.C.popup) dismiss('n' + this.C.popup.notification_id); return this.render(); }
+    if (name === 'open') {   // opening the details is what marks it "seen"
+      if (!arg) return;
+      this.setOpen(+arg); this.C.view = 'home'; this.el._html = null;
+      return this.poll();
+    }
+    if (!d) return;
+    if (name === 'dismiss') { dismiss('c' + d.alert_id); this.setOpen(null); this.C.detail = null; this.el._html = null; return this.render(); }
     if (name !== 'confirm' || this.busy) return;
     this.busy = true; btn.disabled = true;
     try { this.C.detail = await api(`/caregiver/alerts/${d.alert_id}/confirm`, { method: 'POST' }, CK); }
@@ -390,5 +488,8 @@ async function ensureDemoLogin(key, email, role) {
   try { await login(email, 'demo1234', key, role); } catch (e) { /* the page shows its sign-in form */ }
 }
 function msgsHtml(o) {
-  return o.length ? o.slice().reverse().map(m => `<div class="m"><b>${m.type === 'call' ? '📞' : '✉'} ${esc(m.to)}</b>${m.error ? ' · ' + esc(m.error) : ''}<div>${esc(m.body)}</div></div>`).join('') : `<div class="m">${tr('noMsgs')}</div>`;
+  if (!o.length) return `<div class="m">${tr('noMsgs')}</div>`;
+  return o.slice().reverse().map(m => m.type === 'call'
+    ? `<div class="m"><b>📞 ${esc(m.to)}</b>${m.error ? ' · ' + esc(m.error) : ''} <span class="chip">simulated</span><div>${esc(m.body)}</div></div>`
+    : `<div class="m"><b>${m.priority === 'emergency' ? '🚨' : '🔔'} ${esc(m.to)}</b> <span class="chip ${m.status}">${tr('rs_' + m.status)}</span><div>${esc(m.body)}</div></div>`).join('');
 }

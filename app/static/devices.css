@@ -92,3 +92,28 @@ body.devices{background:var(--d-bg);font-family:'Bricolage Grotesque','Noto Sans
 @keyframes sk{to{background-position:-200% 0}}
 @media (prefers-reduced-motion:reduce){.wv i,.skel{animation:none}.tbar i{transition:none}}
 @media (max-width:380px){.phone{padding:22px 16px 18px}.q{font-size:23px}}
+
+/* ---- phase 1: in-app notifications ---- */
+.top .tr{display:flex;align-items:center;gap:8px}
+.bell{position:relative;border:0;background:#eef1f4;border-radius:99px;width:40px;height:40px;font-size:18px;cursor:pointer;display:grid;place-items:center}
+.bell .nb{position:absolute;top:-4px;inset-inline-end:-4px;min-width:20px;height:20px;padding:0 5px;border-radius:99px;background:var(--d-bad);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center}
+.live{font-size:12px;color:var(--d-mut)}
+.live.on{color:var(--d-ok)}
+.pop{position:absolute;inset:0;z-index:5;border-radius:inherit;background:rgba(17,24,39,.55);display:flex;align-items:flex-end;padding:14px;animation:popin .2s ease-out}
+.pop-card{width:100%;background:var(--d-surf);color:var(--d-ink);border-radius:24px;padding:20px 16px 12px;display:grid;gap:10px;text-align:center;box-shadow:0 20px 40px -12px rgba(0,0,0,.5)}
+.pop.em .pop-card{border:3px solid var(--d-bad)}
+.pop.em .pop-card .dbtn.pri{background:var(--d-bad)}
+.pop-ico{font-size:40px;line-height:1}
+.phone.full .pop{position:fixed;border-radius:0}
+@keyframes popin{from{opacity:0}}
+.note{display:grid;gap:2px;width:100%;text-align:start;border:1px solid var(--d-line);border-radius:14px;padding:10px 12px;background:var(--d-surf);color:inherit;font-family:inherit;font-size:14px;cursor:pointer}
+.note b{font-size:15px}.note small{color:var(--d-mut)}
+.note.unread{border-inline-start:4px solid var(--ac)}
+.note.emergency{border-inline-start-color:var(--d-bad)}
+.chip{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:700;background:#eef1f4;color:#374151;white-space:nowrap}
+.chip.not_delivered{background:#fde8e8;color:#9b1c1c}
+.chip.delivered,.chip.seen{background:#fff3dc;color:#7a4a00}
+.chip.acknowledged{background:#e3f5ee;color:#0b5e52}
+.rec{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pending{font-size:12px;font-weight:700;color:#7a4a00;background:#fff3dc;border-radius:8px;padding:2px 8px;justify-self:start}
+@media (prefers-reduced-motion:reduce){.pop{animation:none}}

@@ -31,27 +31,28 @@ def make_token(user: User) -> str:
     return _encode({"sub": str(user.user_id), "role": user.role.value, "kind": "access"}, get_settings().jwt_minutes)
 
 
-def make_link_token(caregiver_id: int, action_id: int) -> str:
-    """Magic link inside the caregiver SMS: lets one caregiver open one alert without a password."""
-    return _encode({"sub": str(caregiver_id), "role": "caregiver", "kind": "link", "action": action_id}, 60 * 24)
-
-
 def decode(token: str) -> dict:
     return jwt.decode(token, get_settings().jwt_secret, algorithms=["HS256"])
 
 
-async def current_user(creds: HTTPAuthorizationCredentials | None = Depends(_bearer),
-                       session: AsyncSession = Depends(get_session)) -> User:
-    if creds is None:
+async def user_from_token(token: str | None, session: AsyncSession) -> User:
+    if not token:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated")
     try:
-        data = decode(creds.credentials)
+        data = decode(token)
     except jwt.PyJWTError:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired token")
+    if data.get("kind") != "access":
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid token")
     user = await session.get(User, int(data["sub"]))
     if not user:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Unknown user")
     return user
+
+
+async def current_user(creds: HTTPAuthorizationCredentials | None = Depends(_bearer),
+                       session: AsyncSession = Depends(get_session)) -> User:
+    return await user_from_token(creds.credentials if creds else None, session)
 
 
 async def current_patient(user: User = Depends(current_user)) -> User:
@@ -64,12 +65,3 @@ async def current_caregiver(user: User = Depends(current_user)) -> User:
     if user.role != Role.caregiver:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Caregivers only")
     return user
-
-
-async def token_claims(creds: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> dict:
-    if creds is None:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated")
-    try:
-        return decode(creds.credentials)
-    except jwt.PyJWTError:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired token")

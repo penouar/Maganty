@@ -1,16 +1,14 @@
-"""Provider webhooks + demo simulator (watch simulator, clock fast-forward, outbox)."""
+"""Demo tools: watch simulator, clock fast-forward, reset, and the log of what the system sent."""
 import asyncio
 
-from fastapi import APIRouter, Depends, Form, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
 
-from .. import clock
-from ..agent import orchestrator as orch
+from .. import clock, notify
 from ..config import get_settings
 from ..db import get_session
-from ..models import Action, Notification, User
+from ..models import Notification, User
 from ..providers import SimulatedProvider
 from ..schemas import SimReadingIn
 from ..security import current_patient, current_user
@@ -18,23 +16,6 @@ from .patient import ingest_reading
 from ..seed import reset_demo
 
 router = APIRouter(tags=["integrations & demo"])
-
-
-@router.post("/webhooks/twilio/sms-status")
-async def twilio_sms_status(MessageSid: str = Form(...), MessageStatus: str = Form(...),
-                            session: AsyncSession = Depends(get_session)):
-    """Twilio delivery receipts: delivered / failed. (In production, validate the X-Twilio-Signature.)"""
-    n = (await session.execute(select(Notification).where(Notification.provider_sid == MessageSid))).scalar_one_or_none()
-    if not n:
-        return {"ok": True}
-    if MessageStatus in ("delivered", "read"):
-        n.status = "delivered"
-    elif MessageStatus in ("failed", "undelivered"):
-        n.status = "failed"
-    act = await session.get(Action, n.action_id, options=[selectinload(Action.notifications), selectinload(Action.replies)])
-    orch.refresh_status(act)
-    await session.commit()
-    return {"ok": True}
 
 
 def _demo_only():
@@ -59,10 +40,14 @@ async def sim_skip(seconds: int = 15, user: User = Depends(current_patient)):
 
 
 @router.get("/simulator/outbox")
-async def outbox(user: User = Depends(current_patient)):
-    """What the simulated phone provider 'sent' (SMS and calls)."""
+async def outbox(user: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
+    """Demo log: simulated emergency calls + in-app notifications with their confirmed status."""
     _demo_only()
-    return SimulatedProvider.outbox[-30:]
+    rows = (await session.execute(select(Notification, User.name).join(User, User.user_id == Notification.user_id)
+                                  .order_by(Notification.notification_id.desc()).limit(30))).all()
+    notes = [{"type": "in_app", "to": name, "title": n.title, "body": n.body, "priority": n.priority,
+              "status": notify.recipient_status(n), "at": clock.aware(n.created_at).isoformat()} for n, name in reversed(rows)]
+    return notes + SimulatedProvider.outbox[-30:]
 
 
 _reset_lock = asyncio.Lock()

@@ -240,17 +240,27 @@ class CaregiverReply(Base):
 
 
 class Notification(Base):
-    """ADDED: one row per message sent to one caregiver, so delivery can be tracked
-    per caregiver (PRD: 'show what happened', delivered != seen != acknowledged)."""
+    """In-app notification inbox: one row per recipient (replaces SMS).
+    Status honesty (PRD, feedback report): every timestamp below is set only when the recipient's app
+    confirms it. delivered_at = the app received it (it sent an ack), seen_at = the details were opened,
+    acknowledged_at = "I received this". A missing timestamp means "not confirmed", never "probably fine"."""
     __tablename__ = "notifications"
     notification_id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    action_id: Mapped[int] = mapped_column(ForeignKey("actions.action_id"), index=True)
-    caregiver_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"))
-    provider_sid: Mapped[str | None] = mapped_column(String(64), index=True)
-    status: Mapped[str] = mapped_column(String(20), default="sent")  # sent | delivered | failed
-    sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"), index=True)  # the recipient
+    alert_id: Mapped[int | None] = mapped_column(ForeignKey("alerts.alert_id"), index=True)
+    action_id: Mapped[int | None] = mapped_column(ForeignKey("actions.action_id"), index=True)
+    kind: Mapped[str] = mapped_column(String(40))  # caregiver_alert | emergency_alert | call_failed
+    title: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(Text)
+    data: Mapped[str | None] = mapped_column(Text)  # JSON so each app can show it in its own language
+    priority: Mapped[str] = mapped_column(String(20), default="normal")  # normal | emergency
+    channel: Mapped[str] = mapped_column(String(20), default="in_app")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    acknowledged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
-    action: Mapped[Action] = relationship(back_populates="notifications")
+    action: Mapped["Action | None"] = relationship(back_populates="notifications")
 
 
 class MonitoringPause(Base):

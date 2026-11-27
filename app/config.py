@@ -20,13 +20,8 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     model_name: str = "claude-sonnet-5-5"
 
-    # Providers
+    # Demo tools (watch simulator, skip time, reset, call log). The emergency call is always simulated.
     simulate_providers: bool = True
-    twilio_account_sid: str = ""
-    twilio_auth_token: str = ""
-    twilio_from_number: str = ""
-    emergency_demo_number: str = ""
-    allow_real_emergency_calls: bool = False
     # demo helper: make the first N simulated call attempts fail to show retries
     sim_call_failures: int = 0
 
@@ -47,7 +42,7 @@ class Settings(BaseSettings):
     call_max_tries: int = 3
     call_retry_seconds: int = 10
     false_alarm_cooldown_seconds: int = 300
-    simulated_delivery_seconds: int = 3
+    sse_heartbeat_seconds: int = 15
 
 
     @field_validator("database_url")

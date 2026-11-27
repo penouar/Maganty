@@ -2,16 +2,12 @@
 from app.config import get_settings
 from app.providers import SimulatedProvider
 
-from .conftest import answer, state, trigger
+from .conftest import answer, notes, state, trigger
 from app import i18n
 
 
 def calls():
     return [m for m in SimulatedProvider.outbox if m["type"] == "call"]
-
-
-def sms():
-    return [m for m in SimulatedProvider.outbox if m["type"] == "sms"]
 
 
 async def test_case1_typical_false_alarm(api):
@@ -40,7 +36,7 @@ async def test_case2_edge_no_answer_is_emergency(api):
     assert calls() == []  # 10 s cancel window first
     await api.tick(11)
     assert len(calls()) == 1
-    assert len(sms()) == 2  # both caregivers are alerted too (FR5)
+    assert len(await notes("emergency_alert")) == 2  # both caregivers are alerted too (FR5)
     st = await state(api)
     assert st["alert"]["state"] == "closed"
     call = next(a for a in st["alert"]["actions"] if a["tool"] == "place_call")
@@ -56,7 +52,7 @@ async def test_case3_dont_know_is_cautious_and_says_unsure(api):
     assert a["outcome"] == "notify_caregiver" and a["uncertain"] is True
     assert a["state"] == "awaiting_approval"
     assert "not sure" in a["message"].lower() or "ما متأكدش" in a["message"]
-    assert sms() == []  # nothing sent without the patient's live Yes
+    assert (await notes()) == []  # nothing sent without the patient's live Yes
 
 
 async def test_cannot_breathe_stops_questions_and_goes_to_emergency(api):

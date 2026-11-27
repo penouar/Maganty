@@ -11,9 +11,10 @@ from fastapi.staticfiles import StaticFiles
 from . import clock
 from .agent import orchestrator as orch
 from .config import get_settings
-from .db import Base, get_engine, get_sessionmaker
+from .db import get_engine, get_sessionmaker
+from .migrate import migrate
 from .models import Alert, Reading
-from .routers import auth, caregiver, misc, patient, setup
+from .routers import auth, caregiver, misc, notifications, patient, setup
 from .seed import seed_demo
 
 log = logging.getLogger("maganty")
@@ -38,8 +39,7 @@ async def lifespan(app: FastAPI):
     engine = get_engine()
     for attempt in range(30):  # wait for Postgres when started by docker compose
         try:
-            async with engine.begin() as conn:
-                await conn.run_sync(Base.metadata.create_all)
+            await migrate(engine)  # Alembic: creates / upgrades the schema, keeps existing data
             break
         except Exception as e:
             log.warning("database not ready (%s), retrying...", e)
@@ -61,7 +61,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Maganty API", version="0.1.0",
               description="AI-assisted heart-alert system: rules check -> agent check-in -> approval gate -> caregiver alert / emergency call.",
               lifespan=lifespan)
-for r in (auth.router, setup.router, patient.router, caregiver.router, misc.router):
+for r in (auth.router, setup.router, patient.router, caregiver.router, notifications.router, misc.router):
     app.include_router(r)
 
 

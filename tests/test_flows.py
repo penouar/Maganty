@@ -7,16 +7,12 @@ from app.db import get_sessionmaker
 from app.models import Action, Approval
 from app.providers import SimulatedProvider
 
-from .conftest import answer, state, trigger
+from .conftest import answer, notes, state, trigger
 from app import i18n
 
 
 def calls():
     return [m for m in SimulatedProvider.outbox if m["type"] == "call"]
-
-
-def sms():
-    return [m for m in SimulatedProvider.outbox if m["type"] == "sms"]
 
 
 async def to_caregiver_question(api):
@@ -40,16 +36,27 @@ async def test_caregiver_flow_delivery_seen_acknowledged(api):
     assert st["alert"]["outcome"] == "notify_caregiver" and st["alert"]["state"] == "awaiting_approval"
     st = await approve(api, True)
     assert st["alert"]["state"] == "awaiting_caregiver"
-    assert len(sms()) == 2
-    body = sms()[0]["body"]
-    assert "125 bpm" in body and "maps.google.com" in body and "Bisoprolol" in body  # usability F05 + F07
+    ns = await notes()
+    assert len(ns) == 2 and {n["kind"] for n in ns} == {"caregiver_alert"} and {n["priority"] for n in ns} == {"normal"}
+    # preview: category + why, no sensitive detail (no readings, medicine, location)
+    assert all("125" not in n["body"] and "maps" not in n["body"] and "Bisoprolol" not in n["body"] for n in ns)
+    assert "Needs attention" in ns[0]["body"] and "unusual heart reading" in ns[0]["body"]
     # delivery is not confirmed at first
     act = (await state(api))["alert"]["actions"][0]
     # honest wording, shown in the patient's language (default darija)
     assert act["status"] == "sent" and act["label"] == i18n.action_label("sent", "darija")
     assert "not confirmed" in i18n.action_label("sent", "en")
-    await api.tick(4)  # simulated delivery receipt
-    assert (await state(api))["alert"]["actions"][0]["status"] == "delivered"
+    await api.tick(4)
+    assert (await state(api))["alert"]["actions"][0]["status"] == "sent"  # nothing is assumed: no app has confirmed
+    inbox = (await api.http.get("/notifications", headers=api.samira)).json()
+    assert inbox["unread"] == 1
+    nid = inbox["items"][0]["notification_id"]
+    assert (await api.http.post(f"/notifications/{nid}/delivered", headers=api.samir)).status_code == 404  # not his
+    assert (await api.http.post(f"/notifications/{nid}/delivered", headers=api.samira)).status_code == 200
+    act = (await state(api))["alert"]["actions"][0]
+    assert act["status"] == "delivered"
+    # per caregiver: Samir has no app open -> not delivered (never implied)
+    assert {r["name"]: r["status"] for r in act["recipients"]} == {"Samira": "delivered", "Samir": "not_delivered"}
 
     # caregiver opens the alert -> seen
     aid = st["alert"]["alert_id"]
@@ -80,7 +87,7 @@ async def test_patient_declines_caregiver_alert(api):
     await to_caregiver_question(api)
     st = await approve(api, False)
     assert st["alert"]["state"] == "closed"
-    assert st["alert"]["actions"][0]["status"] == "declined" and sms() == []
+    assert st["alert"]["actions"][0]["status"] == "declined" and (await notes()) == []
 
 
 async def test_no_yes_no_answer_escalates(api):
@@ -114,7 +121,8 @@ async def test_call_retries_three_times_then_sms_fallback(api):
     assert st["alert"]["state"] == "closed"
     call = next(a for a in st["alert"]["actions"] if a["tool"] == "place_call")
     assert call["status"] == "failed" and call["attempts"] == 3
-    assert any("FAILED" in m["body"] for m in sms())  # NFR2 fallback
+    failed = await notes("call_failed")  # NFR2 fallback: high-priority in-app notification to every caregiver
+    assert len(failed) == 2 and {n["priority"] for n in failed} == {"emergency"} and "Call 15 now" in failed[0]["body"]
 
 
 async def test_call_succeeds_on_retry(api):
@@ -138,7 +146,7 @@ async def test_action_cannot_run_without_approval(api):
         action = alert.actions[0]
         with pytest.raises(gate.NotApproved):
             await tools.send_caregiver_alert(s, alert, action, emergency=False)
-    assert sms() == []
+    assert (await notes()) == []
 
 
 async def test_every_action_has_exactly_one_approval(api):
@@ -221,13 +229,13 @@ async def test_emergency_button_from_idle_question_and_waiting(api):
     await to_caregiver_question(api)
     a = (await state(api))["alert"]["alert_id"]
     await api.http.post(f"/alerts/{a}/approve", json={"approve": True}, headers=api.aalia)
-    assert len(sms()) == 2
+    assert len((await notes())) == 2
     cg = (await api.http.get(f"/caregiver/alerts/{a}", headers=api.samira)).json()
     assert cg["seconds_left"] and cg["seconds_left"] > 100
     st = (await api.http.post("/alerts/sos", headers=api.aalia)).json()
     assert st["alert"]["state"] == "cancel_window"
     await api.tick(11)
-    assert len(calls()) == 1 and len(sms()) == 2
+    assert len(calls()) == 1 and len((await notes())) == 2
     cg = (await api.http.get(f"/caregiver/alerts/{a}", headers=api.samira)).json()
     assert cg["call_status"] == "sent" and cg["outcome"] == "emergency"
 

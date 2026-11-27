@@ -5,7 +5,7 @@ from datetime import timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import clock, i18n
+from . import clock, i18n, notify
 from .agent import orchestrator as orch
 from .config import get_settings
 from .models import (
@@ -27,7 +27,7 @@ STATUS_LABEL = {
 }
 
 
-def action_view(a: Action, lang: str = "en") -> dict:
+def action_view(a: Action, lang: str = "en", names: dict | None = None) -> dict:
     key = a.status.value
     if a.tool == Tool.place_call and key in ("sent", "failed"):
         key = "call_" + key
@@ -35,7 +35,10 @@ def action_view(a: Action, lang: str = "en") -> dict:
     return {"action_id": a.action_id, "tool": a.tool.value, "status": a.status.value, "label": label,
             "attempts": a.attempts,
             "approval": (a.approval.decision.value if a.approval else None),
-            "caregivers_notified": len(a.notifications), "acknowledged_by": len([r for r in a.replies if r.kind.value == "acknowledged"])}
+            "caregivers_notified": len(a.notifications),
+            # per caregiver, only what their app confirmed (PRD: never imply someone saw it)
+            "recipients": [{"name": (names or {}).get(n.user_id, ""), "status": notify.recipient_status(n)}
+                           for n in sorted(a.notifications, key=lambda n: n.user_id)], "acknowledged_by": len([r for r in a.replies if r.kind.value == "acknowledged"])}
 
 
 def reading_view(r: Reading | None) -> dict | None:
@@ -99,7 +102,7 @@ async def patient_state(session: AsyncSession, user: User) -> dict:
                           "number": len(alert.questions)} if q and alert.state == AlertState.asking else None),
             "answers_recorded": len(answered),
             "last_answer_recorded": (i18n.t("recorded", lang) if answered and q is not None else None),
-            "actions": [action_view(a, lang) for a in alert.actions],
+            "actions": [action_view(a, lang, names) for a in alert.actions],
         }
     return out
 
@@ -121,7 +124,7 @@ async def caregiver_alert_view(session: AsyncSession, alert: Alert, caregiver_id
     share_loc = bool(setting and setting.share_location and alert.latitude is not None)
     share_med = bool(setting and setting.share_medical_context)
     caregiver_action = next((a for a in alert.actions if a.tool == Tool.send_caregiver_alert), None)
-    mine = [a for a in alert.actions if any(n.caregiver_id == caregiver_id for n in a.notifications)]
+    mine = [a for a in alert.actions if any(n.user_id == caregiver_id for n in a.notifications)]
     my_action = mine[0] if mine else caregiver_action
     return {
         "alert_id": alert.alert_id,
@@ -141,6 +144,8 @@ async def caregiver_alert_view(session: AsyncSession, alert: Alert, caregiver_id
                       "map_url": f"https://maps.google.com/?q={alert.latitude},{alert.longitude}"} if share_loc else None),
         "shared": {"location": share_loc, "medical_context": share_med},
         "next_step": next_step_text(alert, patient),
+        "guidance_status": "pending clinical review",
+        "reasons": notify.reason_keys(alert),
         "outcome": alert.outcome.value if alert.outcome else None,
         "trigger_source": alert.trigger_source,
         "escalated": alert.escalated,
@@ -156,9 +161,8 @@ async def caregiver_alert_view(session: AsyncSession, alert: Alert, caregiver_id
 
 
 async def caregiver_alerts(session: AsyncSession, caregiver_id: int) -> list[Alert]:
-    ids = (await session.execute(
-        select(Action.alert_id).join(Notification, Notification.action_id == Action.action_id)
-        .where(Notification.caregiver_id == caregiver_id).distinct())).scalars().all()
+    ids = (await session.execute(select(Notification.alert_id).where(
+        Notification.user_id == caregiver_id, Notification.alert_id.is_not(None)).distinct())).scalars().all()
     if not ids:
         return []
     rows = (await session.execute(orch._alert_query().where(Alert.alert_id.in_(ids)).order_by(Alert.alert_id.desc()))).scalars().all()
