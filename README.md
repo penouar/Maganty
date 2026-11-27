@@ -90,8 +90,10 @@ The patient can **speak or tap**; tapping always stays available.
   at most `SPEECH_PAUSE_MAX_SECONDS` (30 s) **per check-in in total**. The server sets the deadline itself
   (`POST /alerts/{id}/speaking`); if the app never says "stopped", the no-answer rule still fires at the cap.
 - **Read aloud:** each question is read automatically (one sentence, 15 words or fewer); volume slider and mute.
-- **Privacy:** no audio is stored or sent to the server - only the transcript text (shown on screen, kept with the
-  answer for the caregiver and the audit).
+- **Privacy:** Maganty never stores audio and never receives it - only the transcript text (shown on screen, kept
+  with the answer for the caregiver and the audit). **But the browser's speech engine may:** Chrome's Web Speech
+  API sends the microphone audio to Google's speech service to produce the transcript (other browsers differ).
+  For a real release, swap `SpeechIn` for an on-device or contracted provider and say so in the consent screen.
 - **First-use tutorial** (NFR4, about 1 minute): colours, Stop, Yes/No, Cancel, voice. "❓ Tutorial" replays it.
 
 ## Database migrations
