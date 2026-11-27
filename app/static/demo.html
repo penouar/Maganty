@@ -2,178 +2,131 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Maganty · Live demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Noto+Sans+Arabic:wght@500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
-<style>
-  body{display:flex;flex-direction:column;height:100vh;height:100dvh}
-  .bar{background:var(--surface);border-bottom:1px solid var(--line);padding:var(--s2) var(--s3)}
-  .scenarios{display:flex;gap:var(--s2);flex-wrap:wrap;align-items:center}
-  .scenarios .label{color:var(--ink-2);margin-inline-end:var(--s1)}
-  .scenarios .spacer{flex:1}
-  .btn[aria-expanded=true]{background:var(--accent);border-color:var(--accent);color:#fff}
-  .reading-form{display:flex;gap:var(--s2);align-items:flex-end;flex-wrap:wrap;margin-top:var(--s2);padding-top:var(--s2);border-top:1px solid var(--line)}
-  .reading-form .field{width:130px}
-  .reading-form .hint{flex-basis:100%}
-  .tabs{display:none;gap:var(--s1);padding:var(--s2) var(--s3) 0}
-  .tab{flex:1;min-height:var(--tap);font:inherit;font-weight:600;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);border-radius:var(--radius-sm);cursor:pointer}
-  .tab[aria-selected=true]{background:var(--accent);border-color:var(--accent);color:#fff}
-  .panes{flex:1;min-height:0;display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:var(--s3);padding:var(--s3)}
-  .pane{display:flex;flex-direction:column;min-height:0;gap:var(--s2)}
-  .pane-head{display:flex;align-items:center;gap:var(--s2)}
-  .pane-head h2{font-size:var(--fs-md)}
-  .pane iframe{flex:1;width:100%;min-height:0;border:1px solid var(--line);border-radius:var(--radius);background:var(--bg);box-shadow:var(--shadow);transition:box-shadow .3s}
-  .pane.flash iframe{box-shadow:0 0 0 4px var(--accent)}
-  @media (max-width:999px){
-    body{height:auto;min-height:100dvh}
-    .tabs{display:flex}
-    .panes{grid-template-columns:1fr;padding:var(--s2) var(--s3) var(--s3)}
-    .pane iframe{height:85vh;flex:none}
-    .pane:not(.active){display:none}
-    .pane-head{display:none}
-  }
-  @media (max-width:599px){
-    .scenarios .label,.scenarios .spacer{display:none}
-    .scenarios>.btn{flex:1 1 40%;white-space:normal}
-    .reading-form .field{flex:1;width:auto}
-  }
-</style>
+<link rel="stylesheet" href="devices.css">
 </head>
-<body>
-<header class="topbar">
-  <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">♥</span>Maganty <small>Demo</small></a>
-  <a class="btn btn-ghost" href="index.html">Home</a>
-</header>
-<div class="bar">
-  <div class="scenarios" role="group" aria-label="Start a scenario">
-    <span class="label small">Start:</span>
-    <button id="sReading" class="btn" type="button" aria-expanded="false" aria-controls="readingForm">⌚ Watch reading</button>
-    <button id="sManual" class="btn" type="button">✋ "I don't feel well"</button>
-    <span class="spacer"></span>
-    <button id="resetBtn" class="btn btn-ghost" type="button">↺ Reset demo</button>
-  </div>
-  <form id="readingForm" class="reading-form" hidden novalidate>
-    <div class="field"><label for="hr">Heart rate (bpm)</label><input id="hr" class="input" type="number" inputmode="numeric" min="20" max="250" placeholder="e.g. 130"></div>
-    <div class="field"><label for="sp">Oxygen (%)</label><input id="sp" class="input" type="number" inputmode="numeric" min="50" max="100" value="97"></div>
-    <button id="sendBtn" class="btn btn-primary" type="submit">Send reading</button>
-    <span id="formErr" class="field-error" hidden></span>
-    <span class="hint">Abnormal: heart rate above 120 or below 40, or oxygen below 92%.</span>
-  </form>
+<body class="devices">
+<nav class="pbar" id="langBar" aria-label="Language">
+  <button type="button" data-l="en">English</button><button type="button" data-l="fr">Français</button><button type="button" data-l="darija">الدارجة</button>
+</nav>
+<div class="pbar" id="pills" role="toolbar" aria-label="Demo controls">
+  <button type="button" id="bReading" aria-expanded="false" aria-controls="readingPanel"></button>
+  <button type="button" id="bManual"></button>
+  <button type="button" id="bSkip" hidden></button>
+  <button type="button" id="bMsgs" aria-expanded="false" aria-controls="msgPanel"></button>
+  <button type="button" id="bReset"></button>
+  <button type="button" id="bSound" aria-pressed="true"></button>
+  <a href="index.html" aria-label="Home">⌂</a>
 </div>
-<div class="tabs" role="tablist" aria-label="Demo screens">
-  <button class="tab" role="tab" id="t0" aria-controls="p0" aria-selected="true">Patient</button>
-  <button class="tab" role="tab" id="t1" aria-controls="p1" aria-selected="false">Watch</button>
-  <button class="tab" role="tab" id="t2" aria-controls="p2" aria-selected="false">Caregiver</button>
-</div>
-<main class="panes">
-  <section class="pane" id="p0" role="tabpanel" aria-labelledby="t0">
-    <div class="pane-head"><h2>Patient</h2><span class="muted small">Aalia</span></div>
-    <iframe id="fPatient" title="Patient app"></iframe>
-  </section>
-  <section class="pane" id="p1" role="tabpanel" aria-labelledby="t1">
-    <div class="pane-head"><h2>Watch</h2><span class="muted small">simulator</span></div>
-    <iframe id="fSim" title="Smartwatch simulator"></iframe>
-  </section>
-  <section class="pane" id="p2" role="tabpanel" aria-labelledby="t2">
-    <div class="pane-head"><h2>Caregiver</h2><span class="muted small">Samira</span></div>
-    <iframe id="fCg" title="Caregiver app"></iframe>
-  </section>
+<form id="readingPanel" class="panel" hidden novalidate>
+  <div class="field"><label for="hr" id="lHr"></label><input id="hr" class="input" type="number" inputmode="numeric" min="20" max="250" placeholder="130"></div>
+  <div class="field"><label for="sp" id="lOx"></label><input id="sp" class="input" type="number" inputmode="numeric" min="50" max="100" value="97"></div>
+  <button type="submit" class="send" id="bSend"></button>
+  <span id="formErr" class="field-error" hidden></span>
+  <span class="hint" id="lHint"></span>
+</form>
+<div id="msgPanel" class="panel msgs" hidden aria-live="polite"></div>
+
+<main class="stage">
+  <div><div class="dev-label" id="lWatch"></div><div class="dev watch" id="w"></div></div>
+  <div><div class="dev-label" id="lPat"></div><div class="dev phone" id="p"></div></div>
+  <div><div class="dev-label" id="lCg"></div><div class="dev phone" id="c"></div></div>
 </main>
+
 <script src="common.js"></script>
+<script src="devices.js"></script>
 <script>
-const PK='maganty_token_patient', CK='maganty_token_caregiver';
-const tabs=[...document.querySelectorAll('.tab')];
-function select(tab){
-  tabs.forEach(t=>{ const on=t===tab; t.setAttribute('aria-selected',on); t.tabIndex=on?0:-1;
-    document.getElementById(t.getAttribute('aria-controls')).classList.toggle('active',on); });
-}
-tabs.forEach((t,i)=>{
-  t.onclick=()=>select(t);
-  t.onkeydown=e=>{ const d=e.key==='ArrowRight'?1:e.key==='ArrowLeft'?-1:0; if(d){ const n=tabs[(i+d+tabs.length)%tabs.length]; select(n); n.focus(); } };
-});
+Patient.attach(w,'watch'); Patient.attach(p,'phone'); Caregiver.attach(c);
 
-// Bring the patient screen forward: the check-in is the heart of the demo.
-function showPatient(){
-  select(tabs[0]);
-  const p=document.getElementById('p0'); p.classList.add('flash'); setTimeout(()=>p.classList.remove('flash'),1200);
-  fPatient.contentWindow.poll&&fPatient.contentWindow.poll();
+function chrome(){
+  langBar.querySelectorAll('button').forEach(b=>{ b.classList.toggle('on',b.dataset.l===UI.lang); b.setAttribute('aria-pressed',b.dataset.l===UI.lang); });
+  bReading.textContent=tr('pReading'); bManual.textContent=tr('pManual'); bSkip.textContent=tr('pSkip'); bMsgs.textContent=tr('pMsgs');
+  if(!armed) bReset.textContent=tr('pReset');
+  bSound.textContent=UI.sound?'🔊':'🔇'; bSound.setAttribute('aria-pressed',UI.sound); bSound.setAttribute('aria-label',tr('sound'));
+  lHr.textContent=tr('hr'); lOx.textContent=tr('ox'); bSend.textContent=tr('send'); lHint.textContent=tr('hint');
+  const pn=(Patient.S&&Patient.S.patient_name)||'Aalia', cn=Caregiver.C.me||'Samira';
+  lWatch.textContent=tr('lWatch'); lPat.textContent=tr('lPhone',{p:pn}); lCg.textContent=tr('lPhone',{p:cn});
 }
-window.addEventListener('message',e=>{ if(e.origin===location.origin&&e.data&&e.data.type==='maganty:checkin') showPatient(); });
+function rerender(){ [w,p,c].forEach(e=>e._html=null); Patient.render(); Caregiver.render(); chrome(); }
 
-/* ---------- Scenario 1: the watch sends a reading you choose ---------- */
-function toggleForm(open){
-  readingForm.hidden=!open; sReading.setAttribute('aria-expanded',String(open));
-  if(open) hr.focus();
-}
-sReading.onclick=()=>toggleForm(readingForm.hidden);
-readingForm.onsubmit=e=>{
+/* language: everything on screen + the patient's setting on the server */
+langBar.onclick=async e=>{
+  const l=e.target.dataset.l; if(!l||l===UI.lang) return;
+  setLang(l); rerender(); Patient.spoken='';
+  try{ await api('/me/settings',{method:'PUT',body:{language:l}},PK); await Patient.poll(); }catch(err){ if(err.message!=='offline') toast(err.message,'error'); }
+};
+bSound.onclick=()=>{ UI.sound=!UI.sound; store('maganty_sound',UI.sound?'on':'off'); if(!UI.sound&&window.speechSynthesis) speechSynthesis.cancel(); Patient.spoken=''; rerender(); };
+
+/* ⌚ watch reading: you choose the values; abnormal starts the check-in */
+function openPanel(panel,btn,open){ panel.hidden=!open; btn.setAttribute('aria-expanded',String(open)); }
+bReading.onclick=()=>{ const o=readingPanel.hidden; openPanel(readingPanel,bReading,o); openPanel(msgPanel,bMsgs,false); if(o) hr.focus(); };
+readingPanel.onsubmit=e=>{
   e.preventDefault();
-  const h=+hr.value, s=+sp.value;
+  const h=+hr.value, o=+sp.value;
+  const bad=!hr.value||h<20||h>250?[hr,tr('errHr')]:!sp.value||o<50||o>100?[sp,tr('errOx')]:null;
   [hr,sp].forEach(i=>i.removeAttribute('aria-invalid'));
-  const bad=!hr.value||h<20||h>250?[hr,'Enter a heart rate between 20 and 250.']:!sp.value||s<50||s>100?[sp,'Enter oxygen between 50 and 100.']:null;
   if(bad){ showFieldError(bad[0],formErr,bad[1]); bad[0].focus(); return; }
   formErr.hidden=true;
-  withBusy(sendBtn,async()=>{
-    const sim=fSim.contentWindow; if(!sim.send) return;
-    let r=await sim.send(null,h,s);      // the simulator posts 'maganty:checkin' when a check-in starts
-    if(r==='cooldown'){                  // FR6 cool-down after a false alarm: jump the simulated clock past it
-      await api('/simulator/skip?seconds=301',{method:'POST'},PK);
-      r=await sim.send(null,h,s);
-    }
-    if(r==='normal') toast(`${h} bpm, ${s}%: normal. No check-in.`,'ok',4000);
-    else if(r==='error') toast("Couldn't send the reading. Is the server running?",'error');
+  withBusy(bSend,async()=>{
+    try{
+      const r=await sendReading(h,o);
+      if(r.paused) toast(tr('pausedToast'),'warn',4000);
+      else if(!r.triggered) toast(tr('normal',{h,o}),'ok',3500);
+      else openPanel(readingPanel,bReading,false);
+      await Patient.poll();
+    }catch(err){ if(err.message!=='offline') toast(err.message,'error'); }
   });
 };
 
-/* ---------- Scenario 2: the patient says they don't feel well ---------- */
-sManual.onclick=()=>withBusy(sManual,async()=>{
-  toggleForm(false);
-  try{
-    const st=await api('/alerts/state',{},PK);
-    if(!(st.alert&&st.alert.state!=='closed')){
-      if(!st.latest_reading) await api('/simulator/reading',{method:'POST',body:{heart_rate:72,oxygen:97,latitude:33.5731,longitude:-7.5898}},PK);
-      await api('/alerts/manual',{method:'POST'},PK);
-    }
-    showPatient();
-  }catch(e){ toast(e.message==='auth'?'Sign in as the patient first.':e.message,'error'); }
+/* ✋ I don't feel well */
+bManual.onclick=()=>withBusy(bManual,async()=>{ openPanel(readingPanel,bReading,false); await Patient.act('manual'); });
+
+/* ⏩ skip the current wait (demo only: moves the simulated clock) */
+bSkip.onclick=()=>withBusy(bSkip,async()=>{
+  const a=Patient.S&&Patient.S.alert; if(!a||a.seconds_left==null) return;
+  try{ await api('/simulator/skip?seconds='+(a.seconds_left+1),{method:'POST'},PK); for(const k in CD) delete CD[k]; await new Promise(r=>setTimeout(r,1200)); await Patient.poll(); Caregiver.poll(); }
+  catch(err){ toast(err.message,'error'); }
 });
 
-/* ---------- Reset: two-step so it can't happen by accident ---------- */
+/* ✉ messages the system "sent" (simulated SMS and calls) */
+bMsgs.onclick=()=>{ const o=msgPanel.hidden; openPanel(msgPanel,bMsgs,o); openPanel(readingPanel,bReading,false); if(o) loadMsgs(); };
+async function loadMsgs(){ if(msgPanel.hidden) return; try{ const h=msgsHtml(await api('/simulator/outbox',{},PK)); if(msgPanel._h!==h){ msgPanel.innerHTML=h; msgPanel._h=h; } }catch(e){} }
+
+/* ↺ reset: two taps so it can't happen by accident */
 let armed=null;
-resetBtn.onclick=()=>{
-  if(!armed){
-    resetBtn.textContent='Erase all alerts? Click again'; resetBtn.classList.replace('btn-ghost','btn-danger');
-    armed=setTimeout(disarm,4000); return;
-  }
+function disarm(){ clearTimeout(armed); armed=null; bReset.classList.remove('danger'); bReset.textContent=tr('pReset'); }
+bReset.onclick=()=>{
+  if(!armed){ armed=setTimeout(disarm,4000); bReset.classList.add('danger'); bReset.textContent=tr('pResetC'); return; }
   disarm();
-  withBusy(resetBtn,async()=>{
+  withBusy(bReset,async()=>{
     try{
       await api('/simulator/reset',{method:'POST'},PK);
-      toggleForm(false); hr.value='';
-      [fPatient,fSim,fCg].forEach(f=>f.contentWindow.location.reload());
-      select(tabs[0]);
-      toast('Fresh demo ready. Accounts and caregivers kept.','ok',4000);
-    }catch(e){ toast("Couldn't reset: "+e.message,'error'); }
+      UI.dismissed.clear(); store('maganty_dismissed','[]'); for(const k in CD) delete CD[k];
+      openPanel(readingPanel,bReading,false); hr.value='';
+      setLang(UI.lang); await api('/me/settings',{method:'PUT',body:{language:UI.lang}},PK);
+      Caregiver.known=null; await Promise.all([Patient.poll(),Caregiver.poll()]); rerender(); loadMsgs();
+      toast(tr('resetDone'),'ok',3000);
+    }catch(err){ toast(err.message,'error'); }
   });
 };
-function disarm(){ clearTimeout(armed); armed=null; resetBtn.textContent='↺ Reset demo'; resetBtn.classList.replace('btn-danger','btn-ghost'); }
 
-// Sign in the demo accounts so the demo starts with no forms.
-async function ensure(key,email,role){
-  // A saved token can be stale (server redeployed, database recreated): check it, else sign in again.
-  if(store(key)){
-    try{ const me=await api('/auth/me',{},key); if(me.role===role) return; }catch(e){ if(e.message==='offline') return; }
-    store(key,null);
-  }
-  try{ await login(email,'demo1234',key,role); }catch(e){ /* the screen shows its own sign-in form */ }
-}
+Patient.onRender=S=>{ const a=S&&S.alert; bSkip.hidden=!(a&&a.state!=='closed'&&a.seconds_left!=null); chrome(); };
+const relogin=()=>{ ensureDemoLogin(PK,'aalia@maganty.demo','patient'); ensureDemoLogin(CK,'samira@maganty.demo','caregiver'); };
+Patient.onAuth=relogin; Caregiver.onAuth=relogin;
+
 (async()=>{
-  await Promise.all([ensure(PK,'aalia@maganty.demo','patient'),ensure(CK,'samira@maganty.demo','caregiver')]);
-  fPatient.src='patient.html'; fSim.src='simulator.html'; fCg.src='caregiver.html';
-  select(tabs[0]);
+  chrome(); Patient.render(); Caregiver.render();
+  await Promise.all([ensureDemoLogin(PK,'aalia@maganty.demo','patient'),ensureDemoLogin(CK,'samira@maganty.demo','caregiver')]);
+  // the demo language follows the language bar
+  try{ await api('/me/settings',{method:'PUT',body:{language:UI.lang}},PK); }catch(e){}
+  await Promise.all([Patient.poll(),Caregiver.poll()]);
+  setInterval(()=>Patient.poll(),1000); setInterval(()=>Caregiver.poll(),1500); setInterval(loadMsgs,2000);
   const start=new URLSearchParams(location.search).get('start');
-  if(start==='reading') toggleForm(true);
-  else if(start==='manual'){ await new Promise(r=>fSim.addEventListener('load',r,{once:true})); sManual.click(); }
+  if(start==='reading') bReading.click(); else if(start==='manual') bManual.click();
 })();
 </script>
 </body>

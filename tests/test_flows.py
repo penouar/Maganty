@@ -201,3 +201,56 @@ async def test_demo_normal_then_abnormal_reading_triggers(api):
     r = await trigger(api, hr=130)
     assert r["triggered"] is True
     assert (await state(api))["alert"]["state"] == "asking"
+
+
+async def test_emergency_button_from_idle_question_and_waiting(api):
+    # from idle: straight to the cancel window, the cancel still works
+    st = (await api.http.post("/alerts/sos", headers=api.aalia)).json()
+    assert st["alert"]["state"] == "cancel_window" and st["alert"]["trigger_source"] == "sos"
+    st = (await api.http.post(f"/alerts/{st['alert']['alert_id']}/cancel", headers=api.aalia)).json()
+    assert st["alert"]["state"] == "closed"
+    # during a question
+    await trigger(api, hr=130)
+    st = (await api.http.post("/alerts/sos", headers=api.aalia)).json()
+    assert st["alert"]["state"] == "cancel_window" and st["alert"]["outcome"] == "emergency"
+    await api.tick(11)
+    assert len(calls()) == 1
+    # while waiting for a caregiver: adds the call, does not alert the caregivers twice
+    SimulatedProvider.reset()
+    await api.http.post("/simulator/reset", headers=api.aalia)
+    await to_caregiver_question(api)
+    a = (await state(api))["alert"]["alert_id"]
+    await api.http.post(f"/alerts/{a}/approve", json={"approve": True}, headers=api.aalia)
+    assert len(sms()) == 2
+    cg = (await api.http.get(f"/caregiver/alerts/{a}", headers=api.samira)).json()
+    assert cg["seconds_left"] and cg["seconds_left"] > 100
+    st = (await api.http.post("/alerts/sos", headers=api.aalia)).json()
+    assert st["alert"]["state"] == "cancel_window"
+    await api.tick(11)
+    assert len(calls()) == 1 and len(sms()) == 2
+    cg = (await api.http.get(f"/caregiver/alerts/{a}", headers=api.samira)).json()
+    assert cg["call_status"] == "sent" and cg["outcome"] == "emergency"
+
+
+async def test_pause_monitoring_blocks_watch_but_not_manual(api):
+    r = await api.http.put("/me/monitoring", json={"paused": True}, headers=api.aalia)
+    assert r.status_code == 200
+    assert (await state(api))["paused"] is True
+    pts = (await api.http.get("/caregiver/patients", headers=api.samira)).json()
+    assert pts[0]["name"] == "Aalia" and pts[0]["paused"] is True and pts[0]["latest_reading"]
+    r = await trigger(api, hr=130)
+    assert r["triggered"] is False and r["paused"] is True
+    assert (await api.http.post("/alerts/manual", headers=api.aalia)).status_code == 201  # manual still works
+    await api.http.post(f"/alerts/{(await state(api))['alert']['alert_id']}/stop", headers=api.aalia)
+    await api.http.put("/me/monitoring", json={"paused": False}, headers=api.aalia)
+    await api.tick(301)
+    assert (await trigger(api, hr=130))["triggered"] is True
+
+
+async def test_patient_sees_who_acknowledged(api):
+    await to_caregiver_question(api)
+    a = (await state(api))["alert"]["alert_id"]
+    await api.http.post(f"/alerts/{a}/approve", json={"approve": True}, headers=api.aalia)
+    await api.http.post(f"/caregiver/alerts/{a}/confirm", headers=api.samira)
+    st = await state(api)
+    assert st["alert"]["acknowledged_by"] == ["Samira"] and st["caregivers"] == ["Samira", "Samir"]

@@ -132,6 +132,33 @@ async def advance(session: AsyncSession, alert: Alert) -> None:
                     stop_reason=StopReason.decided)
 
 
+async def patient_sos(session: AsyncSession, patient: User, reading: Reading) -> Alert:
+    """Emergency button ("Emergency 15"): skip the questions and start the emergency flow.
+    The 10 s cancel window still applies, so a mis-tap can be undone."""
+    lang = await _lang(session, patient.user_id)
+    reason = "Patient pressed the emergency button."
+    alert = await active_alert_for(session, patient.user_id)
+    if alert is None:
+        alert = Alert(user_id=patient.user_id, trigger_reading_id=reading.reading_id, trigger_source="sos",
+                      state=AlertState.asking, time=clock.now(), latitude=reading.latitude, longitude=reading.longitude)
+        session.add(alert)
+        await session.flush()
+        alert = await load_alert(session, alert.alert_id)
+    if alert.state == AlertState.asking:
+        await _finalize(session, alert, lang, Outcome.emergency, uncertain=False, reason=reason,
+                        stop_reason=StopReason.decided)
+    elif alert.state == AlertState.awaiting_approval:
+        await _discard_pending(session, alert)
+        alert.reason = reason
+        await _begin_emergency(session, alert, lang)
+    elif alert.state == AlertState.awaiting_caregiver:  # caregivers already alerted: only the call is added
+        alert.reason = ((alert.reason or "") + " " + reason).strip()
+        await _begin_emergency(session, alert, lang, escalated=True)
+    # cancel_window / calling: already an emergency, nothing to add
+    await session.commit()
+    return alert
+
+
 def _has_pending_question(alert: Alert) -> bool:
     return any(q.answer is None for q in alert.questions)
 

@@ -9,8 +9,8 @@ from . import clock, i18n
 from .agent import orchestrator as orch
 from .config import get_settings
 from .models import (
-    Action, ActionStatus, Alert, AlertState, CaregiverLink, MedicalPlan, Notification, Outcome, PatientSetting,
-    Reading, Tool, User,
+    Action, ActionStatus, Alert, AlertState, CaregiverLink, MedicalPlan, MonitoringPause, Notification, Outcome,
+    PatientSetting, Reading, Tool, User,
 )
 from .rules import is_abnormal_value
 
@@ -70,7 +70,13 @@ async def patient_state(session: AsyncSession, user: User) -> dict:
         if last and now - clock.aware(last.closed_at or last.time) < timedelta(minutes=10):
             alert = last
 
+    caregivers = (await session.execute(select(User).join(CaregiverLink, CaregiverLink.caregiver_id == User.user_id)
+                                        .where(CaregiverLink.patient_id == user.user_id)
+                                        .order_by(User.user_id))).scalars().all()
+    names = {c.user_id: c.name for c in caregivers}
     out = {"language": lang, "color": _color(alert, abnormal), "latest_reading": reading_view(latest),
+           "patient_name": user.name, "caregivers": [c.name for c in caregivers],
+           "paused": await session.get(MonitoringPause, user.user_id) is not None,
            "idle_message": i18n.t("idle_careful" if abnormal else "idle_ok", lang), "alert": None,
            "max_questions": s.max_questions}
     if alert:
@@ -78,6 +84,9 @@ async def patient_state(session: AsyncSession, user: User) -> dict:
         answered = [x for x in alert.questions if x.answer is not None]
         out["alert"] = {
             "alert_id": alert.alert_id, "state": alert.state.value, "outcome": alert.outcome.value if alert.outcome else None,
+            "trigger_source": alert.trigger_source,
+            "acknowledged_by": sorted({names.get(r.caregiver_id, "") for a in alert.actions for r in a.replies
+                                       if r.kind.value == "acknowledged"} - {""}),
             "stop_reason": alert.stop_reason.value if alert.stop_reason else None,
             "uncertain": alert.uncertain, "escalated": alert.escalated, "message": i18n.relocalize(alert.patient_message, lang),
             "seconds_left": (max(0, int((clock.aware(alert.deadline_at) - now).total_seconds()))
@@ -132,6 +141,12 @@ async def caregiver_alert_view(session: AsyncSession, alert: Alert, caregiver_id
                       "map_url": f"https://maps.google.com/?q={alert.latitude},{alert.longitude}"} if share_loc else None),
         "shared": {"location": share_loc, "medical_context": share_med},
         "next_step": next_step_text(alert, patient),
+        "outcome": alert.outcome.value if alert.outcome else None,
+        "trigger_source": alert.trigger_source,
+        "escalated": alert.escalated,
+        "seconds_left": (max(0, int((clock.aware(alert.deadline_at) - clock.now()).total_seconds()))
+                         if alert.deadline_at and alert.state == AlertState.awaiting_caregiver else None),
+        "call_status": next((a.status.value for a in alert.actions if a.tool == Tool.place_call), None),
         "state": alert.state.value,
         "status": ({"value": my_action.status.value, "label": STATUS_LABEL[my_action.status],
                     "acknowledged_by_me": any(rp.caregiver_id == caregiver_id and rp.kind.value == "acknowledged"

@@ -251,3 +251,11 @@ class Notification(Base):
     sent_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     action: Mapped[Action] = relationship(back_populates="notifications")
+
+
+class MonitoringPause(Base):
+    """ADDED: the patient paused monitoring. New readings are still stored but start no check-in.
+    'I don't feel well' and the emergency button keep working."""
+    __tablename__ = "monitoring_pauses"
+    patient_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"), primary_key=True)
+    paused_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

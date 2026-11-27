@@ -6,8 +6,8 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db import get_session
-from ..models import CaregiverLink, MedicalPlan, PatientSetting, Role, User
-from ..schemas import CaregiverIn, PlanItemIn, SettingsIn
+from ..models import CaregiverLink, MedicalPlan, MonitoringPause, PatientSetting, Role, User
+from ..schemas import CaregiverIn, MonitoringIn, PlanItemIn, SettingsIn
 from ..security import current_patient, hash_password
 
 router = APIRouter(prefix="/me", tags=["patient setup"])
@@ -85,3 +85,15 @@ async def add_plan(body: PlanItemIn, u: User = Depends(current_patient), session
 async def delete_plan(plan_id: int, u: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
     await session.execute(delete(MedicalPlan).where(MedicalPlan.plan_id == plan_id, MedicalPlan.user_id == u.user_id))
     await session.commit()
+
+
+@router.put("/monitoring")
+async def set_monitoring(body: MonitoringIn, u: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
+    """Pause / resume monitoring. While paused, watch readings start no check-in; caregivers can see it."""
+    row = await session.get(MonitoringPause, u.user_id)
+    if body.paused and row is None:
+        session.add(MonitoringPause(patient_id=u.user_id))
+    elif not body.paused and row is not None:
+        await session.delete(row)
+    await session.commit()
+    return {"paused": body.paused}

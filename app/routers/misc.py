@@ -1,4 +1,6 @@
 """Provider webhooks + demo simulator (watch simulator, clock fast-forward, outbox)."""
+import asyncio
+
 from fastapi import APIRouter, Depends, Form, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -63,10 +65,14 @@ async def outbox(user: User = Depends(current_patient)):
     return SimulatedProvider.outbox[-30:]
 
 
+_reset_lock = asyncio.Lock()
+
+
 @router.post("/simulator/reset")
 async def sim_reset(user: User = Depends(current_user), session: AsyncSession = Depends(get_session)):
     """Demo helper: start a fresh demo. Deletes all alerts, readings and messages; keeps the accounts
     and restores the demo patient's caregivers, medical plan and settings."""
     _demo_only()
-    await reset_demo(session)
+    async with _reset_lock:  # two resets at once would both re-insert the caregiver links
+        await reset_demo(session)
     return {"reset": True}

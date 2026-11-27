@@ -14,6 +14,12 @@ Open **http://localhost:8000** → *Open the full demo*. API docs: http://localh
 Demo accounts (password `demo1234`): `aalia@maganty.demo` (patient), `samira@maganty.demo`, `samir@maganty.demo` (caregivers).
 
 ### Demo page
+`/ui/demo.html` shows three devices driven by the real backend: Aalia's **watch**, Aalia's **phone** and
+Samira's (caregiver) **phone**. Every tap on a device calls the API; the language bar changes all three.
+Pills: ⌚ watch reading, ✋ "I don't feel well", ⏩ skip the current wait (moves the demo clock), ✉ messages
+(simulated SMS / calls), ↺ reset, 🔊 voice. The patient can also press **Emergency 15** (`POST /alerts/sos`, still
+with the 10 s cancel window) and **pause monitoring** (`PUT /me/monitoring`; caregivers see it).
+
 The home page offers two ways to start a check-in:
 * **Watch reading**: type a heart rate and oxygen level. Abnormal values (HR >120 or <40, SpO₂ <92%) start the check-in
   and the patient screen comes forward; normal values do nothing.

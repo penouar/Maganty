@@ -2,212 +2,54 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Maganty · Caregiver</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Noto+Sans+Arabic:wght@500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
-<style>
-  .cg-layout{display:grid;gap:var(--s4);grid-template-columns:1fr}
-  @media (max-width:520px){ .who{display:none} }
-  @media (min-width:860px){ .cg-layout{grid-template-columns:320px 1fr} .back{display:none!important} }
-  @media (max-width:859px){ .cg-layout.has-open #listPane{display:none} .cg-layout:not(.has-open) #detailPane{display:none} }
-</style>
+<link rel="stylesheet" href="devices.css">
 </head>
-<body>
-<a class="skip" href="#main">Skip to content</a>
-<header class="topbar">
-  <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">♥</span>Maganty <small>Caregiver</small></a>
-  <div class="topbar-actions">
-    <span id="who" class="muted small who" hidden></span>
-    <button id="outBtn" class="btn btn-ghost" type="button" hidden>Sign out</button>
-  </div>
-</header>
+<body class="devices">
+<nav class="pbar" id="langBar" aria-label="Language">
+  <button type="button" data-l="en">English</button><button type="button" data-l="fr">Français</button><button type="button" data-l="darija">الدارجة</button>
+  <button type="button" id="bOut" hidden></button>
+</nav>
 
-<main id="main" class="page page-wide">
-  <!-- Sign in -->
-  <section id="loginView" class="auth" hidden aria-labelledby="loginTitle">
-    <form id="loginForm" class="card card-lg stack" novalidate>
-      <div class="stack-sm">
-        <h1 id="loginTitle">Sign in</h1>
-      </div>
-      <div class="field">
-        <label for="em">Email</label>
-        <input id="em" class="input" type="email" autocomplete="username" inputmode="email" value="samira@maganty.demo" aria-describedby="emErr">
-        <span id="emErr" class="field-error" hidden></span>
-      </div>
-      <div class="field">
-        <label for="pw">Password</label>
-        <input id="pw" class="input" type="password" autocomplete="current-password" value="demo1234" aria-describedby="pwErr">
-        <span id="pwErr" class="field-error" hidden></span>
-      </div>
-      <div id="loginErr" class="banner banner-error" role="alert" hidden></div>
-      <button id="loginBtn" class="btn btn-primary btn-lg btn-block" type="submit">Sign in</button>
-    </form>
-  </section>
+<section id="loginView" class="auth" hidden aria-labelledby="loginTitle" style="width:100%;margin-top:0">
+  <form id="loginForm" class="card card-lg stack" novalidate style="border-radius:24px">
+    <h1 id="loginTitle">Maganty</h1>
+    <div class="field"><label for="em">Email</label><input id="em" class="input" type="email" autocomplete="username" value="samira@maganty.demo"></div>
+    <div class="field"><label for="pw">Password</label><input id="pw" class="input" type="password" autocomplete="current-password" value="demo1234"></div>
+    <div id="loginErr" class="banner banner-error" role="alert" hidden></div>
+    <button id="loginBtn" class="btn btn-primary btn-lg btn-block" type="submit">Sign in</button>
+  </form>
+</section>
 
-  <!-- App -->
-  <div id="appView" hidden>
-    <div id="layout" class="cg-layout">
-      <section id="listPane" class="stack-sm" aria-labelledby="listTitle">
-        <div class="row between"><h1 id="listTitle" style="font-size:var(--fs-lg)">Alerts</h1><span id="count" class="muted small"></span></div>
-        <div id="list" class="list"></div>
-      </section>
-      <section id="detailPane" aria-live="polite" aria-labelledby="detailTitle">
-        <div id="detail"></div>
-      </section>
-    </div>
-  </div>
-</main>
+<main id="c" class="dev phone full" hidden aria-live="polite"></main>
 
 <script src="common.js"></script>
+<script src="devices.js"></script>
 <script>
-const KEY='maganty_token_caregiver';
 // Magic link from the SMS: ?token=...
 const qt=new URLSearchParams(location.search).get('token');
-if(qt){ store(KEY,qt); history.replaceState({},'',location.pathname); }
-let known=null, open=null, items=[], lastDetail=null;
-
-const STATUS_KIND={acknowledged:'badge-ok',seen:'badge-warn',delivered:'badge-warn',sent:'badge-warn',pending:'badge-info',failed:'badge-danger'};
-const SHORT={pending:'Waiting',sent:'Sent',delivered:'Delivered',seen:'Seen',acknowledged:'Acknowledged',declined:'Declined',cancelled:'Cancelled',failed:'Failed'};
-const human=v=>{v=String(v??'');return /^[a-z0-9_]+$/.test(v)?(v.charAt(0).toUpperCase()+v.slice(1)).replace(/_/g,' '):v};
-const PHONE='<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1z"/></svg>';
-const badge=s=>s?`<span class="badge ${STATUS_KIND[s.value]||''}">${esc(SHORT[s.value]||s.label)}</span>`:'';
-const catBadge=c=>`<span class="badge ${c==='Emergency'?'badge-danger':'badge-warn'}">${c==='Emergency'?'Emergency':'Needs attention'}</span>`;
-
-/* ---------- sign in / out ---------- */
+if(qt){ store(CK,qt); history.replaceState({},'',location.pathname); }
+Caregiver.attach(c); Caregiver.useHeart=true;
+function chrome(){
+  langBar.querySelectorAll('[data-l]').forEach(b=>{ b.classList.toggle('on',b.dataset.l===UI.lang); b.setAttribute('aria-pressed',b.dataset.l===UI.lang); });
+  bOut.textContent=tr('signOut');
+}
+langBar.onclick=e=>{ const l=e.target.dataset.l; if(!l) return; setLang(l); chrome(); c._html=null; Caregiver.render(); };
+bOut.onclick=()=>{ store(CK,null); Caregiver.C={loaded:false}; Caregiver.known=null; c._html=null; init(); };
 loginForm.onsubmit=async e=>{
-  e.preventDefault();
-  showFieldError(em,emErr,em.value.trim()?'':'Enter your email address.');
-  showFieldError(pw,pwErr,pw.value?'':'Enter your password.');
-  if(!em.value.trim()){em.focus();return} if(!pw.value){pw.focus();return}
-  loginErr.hidden=true;
+  e.preventDefault(); loginErr.hidden=true;
   await withBusy(loginBtn,async()=>{
-    try{ await login(em.value.trim(),pw.value,KEY,'caregiver'); init(); }
+    try{ await login(em.value.trim(),pw.value,CK,'caregiver'); init(); }
     catch(err){ loginErr.innerHTML='<span class="ico" aria-hidden="true">✕</span><span>'+esc(err.message)+'</span>'; loginErr.hidden=false; }
   });
 };
-outBtn.onclick=()=>{ store(KEY,null); store(KEY+'_name',null); known=null; open=null; init(); toast('You are signed out.','info',3000); };
-
-/* ---------- list ---------- */
-async function poll(){
-  if(!store(KEY)) return;
-  try{
-    items=await api('/caregiver/alerts',{},KEY);
-    const ids=items.map(i=>i.alert_id+':'+i.category);
-    const fresh=known!==null&&ids.filter(i=>!known.includes(i));
-    if(fresh&&fresh.length){ beep(); toast('New alert: '+items.find(i=>fresh.includes(i.alert_id+':'+i.category)).preview,'warn',8000); } // audible + visible (usability F06)
-    known=ids;
-    renderList();
-    if(qt&&open===null&&items.length) show(items[0].alert_id);
-    else if(open!==null) refreshDetail();
-    else if(!items.length) detail.innerHTML='';
-    else if(!detail.innerHTML) detail.innerHTML=`<div class="card empty"><div class="empty-ico" aria-hidden="true">←</div><p>Choose an alert.</p></div>`;
-  }catch(e){
-    if(e.message==='auth') init();
-    else if(e.message!=='offline') list.innerHTML=`<div class="banner banner-error" role="alert"><span class="ico" aria-hidden="true">✕</span><span>Couldn't load alerts: ${esc(e.message)}</span></div>`;
-  }
-}
-function renderList(){
-  const unacked=items.filter(i=>i.status&&i.status.value!=='acknowledged').length;
-  count.textContent=items.length&&unacked?unacked+' to confirm':'';
-  document.title=(unacked?'('+unacked+') ':'')+'Maganty · Caregiver';
-  const h=items.length?items.map(i=>`<button type="button" class="list-item ${i.category==='Emergency'?'is-emergency':''}" ${open===i.alert_id?'aria-current="true"':''} onclick="show(${i.alert_id})">
-      <div class="meta">${catBadge(i.category)}<span class="muted small">${timeAgo(i.time)}</span></div>
-      <div>${esc(i.preview)}</div>
-      <div class="row" style="margin-top:var(--s1)">${badge(i.status)}</div></button>`).join('')
-    :`<div class="card empty"><div class="empty-ico" aria-hidden="true">✓</div><h2>No alerts</h2><p>You'll hear a sound when one arrives.</p></div>`;
-  if(h!==renderList._h){ list.innerHTML=h; renderList._h=h; }
-}
-
-/* ---------- detail ---------- */
-async function show(id){
-  open=id; layout.classList.add('has-open'); renderList();
-  detail.innerHTML='<div class="stack"><div class="skeleton" style="min-height:140px"></div><div class="skeleton" style="min-height:220px"></div></div>'; renderDetail._h=null;
-  await refreshDetail();
-  const h=document.getElementById('detailTitle'); if(h) h.focus({preventScroll:false});
-}
-function back(){ open=null; layout.classList.remove('has-open'); detail.innerHTML=''; renderList(); }
-async function refreshDetail(){
-  if(open===null) return;
-  try{ lastDetail=await api('/caregiver/alerts/'+open,{},KEY); renderDetail(lastDetail); }
-  catch(e){ if(e.message==='auth') init(); else if(e.message!=='offline') detail.innerHTML=`<div class="banner banner-error" role="alert"><span class="ico" aria-hidden="true">✕</span><span>Couldn't open this alert: ${esc(e.message)}</span></div>`; }
-}
-function stepper(st){
-  const order=['sent','delivered','seen','acknowledged'], i=st?order.indexOf(st.value):-1;
-  if(st&&st.value==='failed') return `<p class="banner banner-error"><span class="ico" aria-hidden="true">✕</span><span>${esc(st.label)}</span></p>`;
-  return `<ol class="stepper" aria-label="Delivery progress">${order.map((s,k)=>
-    `<li class="${k<i||(k===i&&s==='acknowledged')?'done':k===i?'current':''}" ${k===i?'aria-current="step"':''}>${SHORT[s]}</li>`).join('')}</ol>`;
-}
-function renderDetail(d){
-  const st=d.status, mine=st&&st.acknowledged_by_me, emergency=d.category==='Emergency';
-  const name=esc(d.patient.name);
-  const sym=d.symptoms.length?`<ul class="bullets">${d.symptoms.map(s=>`<li>${esc(s.question)} <b>${esc(human(s.answer))}</b></li>`).join('')}</ul>`
-    :'<span class="muted">No response</span>';
-  const med=d.medical_context?(d.medical_context.length?`<ul class="bullets">${d.medical_context.map(m=>`<li>${esc(m.type)}: ${esc(m.item)}</li>`).join('')}</ul>`:'<span class="muted">Nothing on file</span>')
-    :'<span class="muted">Not shared by the patient</span>';
-  const loc=d.location?`<a href="${esc(d.location.map_url)}" target="_blank" rel="noopener">Open in Maps<span class="sr-only"> (opens a new tab)</span> ↗</a> <span class="muted small">${d.location.latitude.toFixed(4)}, ${d.location.longitude.toFixed(4)}</span>`
-    :'<span class="muted">Not shared or not available</span>';
-  const hrBad=d.readings.heart_rate>120||d.readings.heart_rate<40, oxBad=d.readings.oxygen<92;
-
-  // One primary action: confirm first (it stops automatic escalation), then calling becomes primary.
-  const confirmBtn=`<button class="btn btn-primary btn-lg btn-block" onclick="confirmAlert(this,${d.alert_id})">✓ I received this</button>`;
-  const callBtn=`<a class="btn ${mine?'btn-primary':''} btn-lg btn-block" href="tel:${esc(d.patient.phone)}">${PHONE} Call ${name}</a>`;
-
-  const h=`<div class="stack">
-    <button type="button" class="btn btn-ghost back" onclick="back()">← All alerts</button>
-    <section class="card ${emergency?'is-danger':'is-warn'} stack">
-      <div class="row between"><h2 id="detailTitle" tabindex="-1" style="font-size:var(--fs-xl)">${name}</h2>${catBadge(d.category)}</div>
-      <p class="muted small">${new Date(d.time).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})} · ${timeAgo(d.time)}</p>
-      ${d.uncertain?'<div class="banner banner-warn"><span class="ico" aria-hidden="true">⚠</span><span>Unclear situation. Please check on them.</span></div>':''}
-      <div class="stack-sm">
-        <h3>What to do now</h3>
-        <p class="measure">${esc(d.next_step)}</p>
-      </div>
-      ${mine?'<div class="banner banner-ok"><span class="ico" aria-hidden="true">✓</span><span>You confirmed. '+name+' has been told.</span></div>':''}
-      <div class="stack-sm">${mine?callBtn:confirmBtn+callBtn}</div>
-      <p class="hint">Not medical advice.</p>
-    </section>
-
-    <section class="card stack-sm" aria-labelledby="stTitle">
-      <div class="card-title"><h3 id="stTitle">Status</h3>${badge(st)}</div>
-      ${stepper(st)}
-    </section>
-
-    <section class="card stack" aria-labelledby="whatTitle">
-      <h3 id="whatTitle">What happened</h3>
-      <div class="stats">
-        <div class="stat ${hrBad?'is-abnormal':''}"><div class="stat-label">Heart rate${hrBad?' · ⚠ unusual':''}</div><div class="stat-value">${d.readings.heart_rate}<span class="stat-unit">bpm</span></div></div>
-        <div class="stat ${oxBad?'is-abnormal':''}"><div class="stat-label">Oxygen${oxBad?' · ⚠ low':''}</div><div class="stat-value">${d.readings.oxygen}<span class="stat-unit">%</span></div></div>
-      </div>
-      <dl class="dl">
-        <dt>Answers</dt><dd>${sym}</dd>
-        <dt>Why</dt><dd>${esc(d.why_alerted||'')}</dd>
-        <dt>Medical context</dt><dd>${med}</dd>
-        <dt>Location</dt><dd>${loc}</dd>
-      </dl>
-    </section>
-  </div>`;
-  if(h!==renderDetail._h){
-    const f=document.activeElement&&document.activeElement.closest('#detail')?document.activeElement.textContent:null;
-    detail.innerHTML=h; renderDetail._h=h;
-    if(f){ const same=[...detail.querySelectorAll('button,a')].find(x=>x.textContent===f); if(same) same.focus(); }
-  }
-}
-async function confirmAlert(btn,id){
-  await withBusy(btn,async()=>{
-    try{ await api('/caregiver/alerts/'+id+'/confirm',{method:'POST'},KEY); toast('Confirmed. The patient has been told someone received the alert.','ok'); await refreshDetail(); poll(); }
-    catch(e){ if(e.message==='auth') init(); else toast("Couldn't confirm: "+e.message,'error'); }
-  });
-}
-
-function init(){
-  const authed=!!store(KEY);
-  loginView.hidden=authed; appView.hidden=!authed; outBtn.hidden=!authed;
-  const n=store(KEY+'_name'); who.hidden=!(authed&&n); who.textContent=n?n:'';
-  if(authed&&!n) api('/auth/me',{},KEY).then(m=>{ store(KEY+'_name',m.name); who.textContent=m.name; who.hidden=false; }).catch(()=>{});
-  if(authed){ list.innerHTML='<div class="skeleton"></div><div class="skeleton"></div>'; renderList._h=null; poll(); }
-  else { layout.classList.remove('has-open'); em.focus(); }
-}
-init(); setInterval(poll,2000);
+Caregiver.onAuth=()=>init();
+function init(){ const a=!!store(CK); loginView.hidden=a; c.hidden=!a; bOut.hidden=!a; if(a) Caregiver.poll(); else em.focus(); }
+chrome(); Caregiver.render(); init(); setInterval(()=>Caregiver.poll(),1500);
 </script>
 </body>
 </html>

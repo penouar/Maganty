@@ -1,264 +1,58 @@
 <!doctype html>
-<html lang="ar" dir="rtl">
+<html lang="ar">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Maganty · Patient</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Noto+Sans+Arabic:wght@500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="devices.css">
 </head>
-<body>
-<a class="skip" href="#main" id="skipLink">Skip to content</a>
-<header class="topbar">
-  <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">♥</span>Maganty</a>
-  <div class="topbar-actions">
-    <label class="sr-only" for="lang" id="langLabel">Language</label>
-    <select id="lang" class="select-sm">
-      <option value="darija">الدارجة</option><option value="fr">Français</option><option value="en">English</option>
-    </select>
-    <button id="snd" class="btn btn-ghost btn-icon" type="button" aria-pressed="true"><span aria-hidden="true">🔊</span></button>
-  </div>
-</header>
+<body class="devices">
+<nav class="pbar" id="langBar" aria-label="Language">
+  <button type="button" data-l="en">English</button><button type="button" data-l="fr">Français</button><button type="button" data-l="darija">الدارجة</button>
+  <button type="button" id="bSound" aria-pressed="true"></button>
+</nav>
 
-<main id="main" class="page">
-  <!-- Sign in -->
-  <section id="loginView" class="auth" hidden aria-labelledby="loginTitle">
-    <form id="loginForm" class="card card-lg stack" novalidate>
-      <div class="stack-sm">
-        <h1 id="loginTitle"></h1>
-      </div>
-      <div class="field">
-        <label for="em" id="emLabel"></label>
-        <input id="em" class="input" type="email" autocomplete="username" inputmode="email" value="aalia@maganty.demo" aria-describedby="emErr">
-        <span id="emErr" class="field-error" hidden></span>
-      </div>
-      <div class="field">
-        <label for="pw" id="pwLabel"></label>
-        <input id="pw" class="input" type="password" autocomplete="current-password" value="demo1234" aria-describedby="pwErr">
-        <span id="pwErr" class="field-error" hidden></span>
-      </div>
-      <div id="loginErr" class="banner banner-error" role="alert" hidden></div>
-      <button id="loginBtn" class="btn btn-primary btn-lg btn-block" type="submit"></button>
-    </form>
-  </section>
+<section id="loginView" class="auth" hidden aria-labelledby="loginTitle" style="width:100%;margin-top:0">
+  <form id="loginForm" class="card card-lg stack" novalidate style="border-radius:24px">
+    <h1 id="loginTitle">Maganty</h1>
+    <div class="field"><label for="em">Email</label><input id="em" class="input" type="email" autocomplete="username" value="aalia@maganty.demo"></div>
+    <div class="field"><label for="pw">Password</label><input id="pw" class="input" type="password" autocomplete="current-password" value="demo1234"></div>
+    <div id="loginErr" class="banner banner-error" role="alert" hidden></div>
+    <button id="loginBtn" class="btn btn-primary btn-lg btn-block" type="submit">Sign in</button>
+  </form>
+</section>
 
-  <!-- Main app -->
-  <div id="appView" class="stack" hidden>
-    <div id="view" class="stack" aria-live="polite"></div>
-    <section id="readSec" aria-labelledby="readTitle" class="stack-sm">
-      <h2 id="readTitle" class="sr-only"></h2>
-      <div id="reading"></div>
-    </section>
-  </div>
-</main>
+<main id="p" class="dev phone full" hidden aria-live="polite"></main>
 
 <script src="common.js"></script>
+<script src="devices.js"></script>
 <script>
-const KEY='maganty_token_patient';
-const L={
- darija:{signin:'دخول',signinSub:'دخل باش نتبعو صحتك.',email:'البريد الإلكتروني',password:'كلمة السر',needEmail:'كتب البريد الإلكتروني.',needPw:'كتب كلمة السر.',
-   help:'ما حاسش براسي مزيان',helpHint:'ضغط إلا حسيتي براسك مريض. غادي نسولوك شي أسئلة قصار.',stop:'وقف، أنا مزيان',yes:'إيه',no:'لا',cancel:'إلغاء، أنا مزيان',
-   other:'ولا كتب الجواب ديالك',send:'صيفط',mic:'هضر باش تجاوب',listening:'كنسمع…',typeFirst:'كتب شي جواب ولا ختار واحد من الفوق.',
-   status:'حالة التنبيه',readings:'آخر قياس',hr:'القلب',ox:'الأوكسجين',bpm:'نبضة/د',noreading:'ما كاينش قياس بعد. الساعة غادي تصيفط القياس بوحدها.',unusual:'غير عادي',
-   q:'سؤال {n} من {m}',timeAnswer:'الوقت باش تجاوب',timeCancel:'الوقت باش تلغي',timeCg:'كنعيطو للإسعاف من بعد',left:'{s} ثانية',
-   call:'نداء الإسعاف',cg:'تنبيه المقربين',soundOn:'الصوت خدام',soundOff:'الصوت مطفي',lang:'اللغة',err:'وقع مشكل. عاود جرب.',
-   offline:'ما كاينش الاتصال. كنعاودو نجربو بوحدنا…',approveHint:'جاوب بإيه ولا لا.',at:'على',skip:'سير للمحتوى'},
- fr:{signin:'Connexion',signinSub:'Connectez-vous pour que Maganty veille sur vous.',email:'Adresse e-mail',password:'Mot de passe',needEmail:"Entrez votre adresse e-mail.",needPw:'Entrez votre mot de passe.',
-   help:'Je ne me sens pas bien',helpHint:'Appuyez si vous ne vous sentez pas bien. Nous vous poserons quelques questions courtes.',stop:'Stop, je vais bien',yes:'Oui',no:'Non',cancel:'Annuler, je vais bien',
-   other:'Ou écrivez votre réponse',send:'Envoyer',mic:'Répondre à voix haute',listening:'Écoute…',typeFirst:'Écrivez une réponse ou choisissez un bouton ci-dessus.',
-   status:"État de l'alerte",readings:'Dernière mesure',hr:'Cœur',ox:'Oxygène',bpm:'bpm',noreading:'Aucune mesure pour le moment. La montre les envoie automatiquement.',unusual:'Inhabituel',
-   q:'Question {n} sur {m}',timeAnswer:'Temps pour répondre',timeCancel:'Temps pour annuler',timeCg:'Appel des secours dans',left:'{s} s',
-   call:"Appel d'urgence",cg:'Alerte aux proches',soundOn:'Son activé',soundOff:'Son coupé',lang:'Langue',err:"Un problème est survenu. Réessayez.",
-   offline:'Connexion perdue. Nouvelle tentative automatique…',approveHint:'Répondez oui ou non.',at:'à',skip:'Aller au contenu'},
- en:{signin:'Sign in',signinSub:'Sign in so Maganty can look after you.',email:'Email',password:'Password',needEmail:'Enter your email address.',needPw:'Enter your password.',
-   help:"I don't feel well",helpHint:"Press if you feel unwell. We'll ask you a few short questions.",stop:"Stop, I'm OK",yes:'Yes',no:'No',cancel:"Cancel, I'm OK",
-   other:'Or type your answer',send:'Send',mic:'Answer by voice',listening:'Listening…',typeFirst:'Type an answer, or choose one of the buttons above.',
-   status:'Alert status',readings:'Latest reading',hr:'Heart rate',ox:'Oxygen',bpm:'bpm',noreading:'No reading yet. Your watch sends them automatically.',unusual:'Unusual',
-   q:'Question {n} of {m}',timeAnswer:'Time to answer',timeCancel:'Time to cancel',timeCg:'Calling for help in',left:'{s} s left',
-   call:'Emergency call',cg:'Caregiver alert',soundOn:'Sound on',soundOff:'Sound off',lang:'Language',err:'Something went wrong. Please try again.',
-   offline:'Connection lost. Retrying automatically…',approveHint:'Answer yes or no.',at:'at',skip:'Skip to content'}};
-const fmt=(s,o)=>s.replace(/\{(\w+)\}/g,(_,k)=>o[k]);
-
-let S=null, sound=store('maganty_sound')!=='off', lastSpoken='', deadline=0, cdTotal=1, cdKey='', busy=false;
-let langCode=store('maganty_lang')||'darija';
-function t(){return L[langCode]||L.darija}
-
-/* ---------- language & chrome ---------- */
-function applyChrome(){
-  const T=t();
-  document.documentElement.lang=langCode==='darija'?'ar':langCode;
-  document.documentElement.dir=langCode==='darija'?'rtl':'ltr';
-  lang.value=langCode; langLabel.textContent=T.lang; skipLink.textContent=T.skip;
-  snd.setAttribute('aria-pressed',String(sound));
-  snd.setAttribute('aria-label',sound?T.soundOn:T.soundOff); snd.title=snd.getAttribute('aria-label');
-  snd.firstElementChild.textContent=sound?'🔊':'🔇';
-  loginTitle.textContent=T.signin; emLabel.textContent=T.email; pwLabel.textContent=T.password; loginBtn.textContent=T.signin;
-  readTitle.textContent=T.readings;
-  window.OFFLINE_TEXT=T.offline;
+Patient.attach(p,'phone');
+function chrome(){
+  langBar.querySelectorAll('[data-l]').forEach(b=>{ b.classList.toggle('on',b.dataset.l===UI.lang); b.setAttribute('aria-pressed',b.dataset.l===UI.lang); });
+  bSound.textContent=UI.sound?'🔊':'🔇'; bSound.setAttribute('aria-pressed',UI.sound); bSound.setAttribute('aria-label',tr('sound'));
 }
-lang.onchange=async()=>{
-  langCode=lang.value; store('maganty_lang',langCode); applyChrome(); render(true);
-  if(store(KEY)){ lang.disabled=true; try{ await api('/me/settings',{method:'PUT',body:{language:langCode}},KEY); await poll(); }
-    catch(e){ if(e.message==='auth') init(); else toast(e.message,'error'); } finally{ lang.disabled=false; } }
+langBar.onclick=async e=>{
+  const l=e.target.dataset.l; if(!l||l===UI.lang) return;
+  setLang(l); chrome(); p._html=null; Patient.render();
+  if(store(PK)){ try{ await api('/me/settings',{method:'PUT',body:{language:l}},PK); await Patient.poll(); }catch(err){ if(err.message!=='offline') toast(err.message,'error'); } }
 };
-snd.onclick=()=>{ sound=!sound; store('maganty_sound',sound?'on':'off'); if(!sound&&window.speechSynthesis)speechSynthesis.cancel(); applyChrome(); };
-
-function speak(text){
-  if(!sound||!window.speechSynthesis||!text||text===lastSpoken) return; lastSpoken=text;
-  const u=new SpeechSynthesisUtterance(text); u.lang=langCode==='fr'?'fr-FR':langCode==='en'?'en-US':'ar-MA';
-  speechSynthesis.cancel(); speechSynthesis.speak(u);
-}
-
-/* ---------- sign in ---------- */
+bSound.onclick=()=>{ UI.sound=!UI.sound; store('maganty_sound',UI.sound?'on':'off'); if(!UI.sound&&window.speechSynthesis) speechSynthesis.cancel(); Patient.spoken=''; chrome(); };
 loginForm.onsubmit=async e=>{
-  e.preventDefault(); const T=t();
-  showFieldError(em,emErr,em.value.trim()?'':T.needEmail);
-  showFieldError(pw,pwErr,pw.value?'':T.needPw);
-  if(!em.value.trim()){em.focus();return} if(!pw.value){pw.focus();return}
-  loginErr.hidden=true;
+  e.preventDefault(); loginErr.hidden=true;
   await withBusy(loginBtn,async()=>{
-    try{ await login(em.value.trim(),pw.value,KEY,'patient'); init(); }
+    try{ await login(em.value.trim(),pw.value,PK,'patient'); init(); }
     catch(err){ loginErr.innerHTML='<span class="ico" aria-hidden="true">✕</span><span>'+esc(err.message)+'</span>'; loginErr.hidden=false; }
   });
 };
-
-/* ---------- actions ---------- */
-async function act(btn, path, body){
-  if(busy) return; busy=true;
-  document.querySelectorAll('#view button').forEach(b=>{ if(b!==btn) b.disabled=true; });
-  await withBusy(btn, async()=>{
-    try{ S=await api(path,{method:'POST',body},KEY); }
-    catch(e){ if(e.message==='auth') init(); else if(e.message!=='offline') toast(/No reading/.test(e.message)?t().noreading:(e.message||t().err),'error'); }
-  });
-  busy=false; render(true);
-}
-
-function listen(btn){
-  const R=window.SpeechRecognition||window.webkitSpeechRecognition; if(!R) return;
-  const r=new R(); r.lang=langCode==='fr'?'fr-FR':langCode==='en'?'en-US':'ar-MA';
-  const free=document.getElementById('free'); const old=free.placeholder;
-  free.placeholder=t().listening; btn.setAttribute('aria-pressed','true');
-  r.onresult=e=>{ free.value=e.results[0][0].transcript; free.focus(); };
-  r.onend=()=>{ free.placeholder=old; btn.setAttribute('aria-pressed','false'); };
-  r.start();
-}
-
-function sendFree(e,aid,qid){
-  e.preventDefault();
-  const free=document.getElementById('free'), err=document.getElementById('freeErr'), v=free.value.trim();
-  if(!v){ showFieldError(free,err,t().typeFirst); free.focus(); return; }
-  showFieldError(free,err,'');
-  act(e.submitter||e.target.querySelector('[type=submit]'),'/alerts/'+aid+'/answer',{qa_id:qid,answer:v});
-}
-
-/* ---------- rendering ---------- */
-function countdown(label, kind, show){
-  return `<div class="countdown" role="timer" aria-label="${esc(label)}"><div class="countdown-text"><span ${show?'':'class="sr-only"'}>${esc(label)}</span><span id="cdn" style="margin-inline-start:auto"></span></div>
-    <div class="meter ${kind||''}"><span id="cdbar" style="width:100%"></span></div></div>`;
-}
-function hero(color, icon, title, kicker){
-  return `<section class="card status-hero">${kicker||''}<div class="orb ${color}" aria-hidden="true">${icon}</div>
-    <h1 class="status-title" dir="auto">${esc(title)}</h1></section>`;
-}
-function timeline(actions){
-  const T=t();
-  return `<section class="card"><h2 class="card-title">${T.status}</h2><ul class="timeline">`+actions.map(a=>{
-    const k={acknowledged:'ok',failed:'danger',cancelled:'',declined:''}[a.status]??'warn';
-    const ico=a.tool==='place_call'?'📞':'✉';
-    return `<li><span class="t-ico ${k}" aria-hidden="true">${ico}</span><div><div><b>${a.tool==='place_call'?T.call:T.cg}</b></div><div class="muted small" dir="auto">${esc(a.label)}</div></div></li>`;
-  }).join('')+`</ul></section>`;
-}
-
-function renderReading(){
-  const T=t(), r=S&&S.latest_reading;
-  if(!r){ reading.innerHTML=`<p class="muted">${T.noreading}</p>`; return; }
-  const hrBad=r.heart_rate>120||r.heart_rate<40, oxBad=r.oxygen<92;
-  const tile=(label,val,unit,bad)=>`<div class="stat ${bad?'is-abnormal':''}"><div class="stat-label">${label}${bad?` · ⚠ ${T.unusual}`:''}</div>
-    <div class="stat-value" dir="ltr">${val}<span class="stat-unit">${unit}</span></div></div>`;
-  const when=new Date(r.time).toLocaleTimeString(langCode==='en'?'en-GB':langCode==='fr'?'fr-FR':'ar-MA',{hour:'2-digit',minute:'2-digit'});
-  reading.innerHTML=`<div class="stats">${tile(T.hr,r.heart_rate,T.bpm,hrBad)}${tile(T.ox,r.oxygen,'%',oxBad)}</div><p class="muted small center">${when}</p>`;
-}
-
-function render(force){
-  if(!S||busy) return;
-  const a=S.alert, T=t();
-  let h='', key='';
-  if(!a||a.state==='closed'){
-    const ok=S.color==='green';
-    h+=hero(S.color, ok?'✓':'!', a?(a.message||S.idle_message):S.idle_message);
-    h+=`<button class="btn btn-danger btn-xl btn-block" onclick="act(this,'/alerts/manual')">${T.help}</button>`;
-    if(a&&a.actions.length) h+=timeline(a.actions);
-  }else if(a.state==='asking'&&a.question){
-    const q=a.question; key=a.alert_id+':q'+q.qa_id; speak(q.text);
-    const dots=`<div class="stack-sm" style="display:flex;flex-direction:column;align-items:center"><div class="steps-dots" aria-hidden="true">${
-      Array.from({length:S.max_questions},(_,i)=>`<span class="${i<q.number?'done':''}"></span>`).join('')}</div>
-      <span class="sr-only">${fmt(T.q,{n:q.number,m:S.max_questions})}</span></div>`;
-    if(a.last_answer_recorded) h+=`<div class="banner banner-ok"><span class="ico" aria-hidden="true">✓</span><span>${esc(a.last_answer_recorded.replace('✓','').trim())}</span></div>`;
-    h+=hero(S.color,'?',q.text,dots);
-    if(q.choices.length) h+=`<div class="grid-2">`+q.choices.map(c=>
-      `<button class="btn choice" onclick='act(this,"/alerts/${a.alert_id}/answer",{qa_id:${q.qa_id},answer:${esc(JSON.stringify(c.value))}})'>${esc(c.label)}</button>`).join('')+`</div>`;
-    const hasMic=!!(window.SpeechRecognition||window.webkitSpeechRecognition);
-    h+=`<form class="field" onsubmit="sendFree(event,${a.alert_id},${q.qa_id})" novalidate>
-        <label for="free" class="sr-only">${T.other}</label>
-        <div class="row"><input id="free" class="input grow" type="text" autocomplete="off" placeholder="${T.other}" aria-describedby="freeErr">
-        ${hasMic?`<button type="button" class="btn btn-icon" aria-label="${T.mic}" title="${T.mic}" aria-pressed="false" onclick="listen(this)"><span aria-hidden="true">🎤</span></button>`:''}
-        <button type="submit" class="btn btn-primary">${T.send}</button></div>
-        <span id="freeErr" class="field-error" hidden></span></form>`;
-    h+=countdown(T.timeAnswer);
-    h+=`<button class="btn btn-block btn-lg" onclick="act(this,'/alerts/${a.alert_id}/stop')">${T.stop}</button>`;
-  }else if(a.state==='awaiting_approval'){
-    key=a.alert_id+':approve'; speak(a.message);
-    h+=hero(S.color,'?',a.message);
-    h+=`<div class="grid-2"><button class="btn btn-primary btn-xl" onclick="act(this,'/alerts/${a.alert_id}/approve',{approve:true})">${T.yes}</button>
-        <button class="btn btn-xl" onclick="act(this,'/alerts/${a.alert_id}/approve',{approve:false})">${T.no}</button></div>`;
-    h+=countdown(T.timeAnswer);
-  }else if(a.state==='cancel_window'){
-    key=a.alert_id+':cancel'; speak(a.message);
-    h+=hero('red','!',a.message);
-    h+=countdown(T.timeCancel,'is-danger');
-    h+=`<button class="btn btn-primary btn-xl btn-block" onclick="act(this,'/alerts/${a.alert_id}/cancel')">${T.cancel}</button>`;
-  }else{ // awaiting_caregiver / calling
-    key=a.alert_id+':'+a.state;
-    h+=hero(S.color, a.state==='calling'?'📞':'…', a.message||'');
-    if(a.state==='awaiting_caregiver'&&a.seconds_left!=null) h+=countdown(T.timeCg,'is-warn',true);
-  }
-  if(a&&a.state!=='closed'&&a.actions.length) h+=timeline(a.actions);
-
-  // countdown bookkeeping
-  if(a&&a.seconds_left!=null&&key){
-    if(key!==cdKey||a.seconds_left>cdTotal){ cdKey=key; cdTotal=Math.max(1,a.seconds_left); }
-    deadline=Date.now()+a.seconds_left*1000;
-  }else deadline=0;
-
-  if(force||h!==render._h){
-    const typed=document.getElementById('free'), keep=typed&&typed.value;
-    view.innerHTML=h; render._h=h;
-    const nf=document.getElementById('free'); if(nf&&keep) nf.value=keep;
-  }
-  readSec.hidden=!!(a&&a.state!=='closed');
-  renderReading(); tickCd();
-}
-function tickCd(){
-  const n=document.getElementById('cdn'), bar=document.getElementById('cdbar'); if(!n||!deadline) return;
-  const s=Math.max(0,Math.ceil((deadline-Date.now())/1000));
-  n.textContent=fmt(t().left,{s}); bar.style.width=Math.min(100,s/cdTotal*100)+'%';
-}
-
-async function poll(){
-  if(!store(KEY)||busy) return;
-  if(document.activeElement&&document.activeElement.id==='free') return; // don't disturb typing
-  try{
-    S=await api('/alerts/state',{},KEY);
-    if(S.language&&S.language!==langCode){ langCode=S.language; store('maganty_lang',langCode); applyChrome(); }
-    render();
-  }catch(e){ if(e.message==='auth') init(); }
-}
-function init(){
-  const authed=!!store(KEY);
-  loginView.hidden=authed; appView.hidden=!authed;
-  if(authed){ view.innerHTML='<div class="skeleton" style="min-height:260px"></div>'; render._h=null; poll(); }
-  else em.focus();
-}
-applyChrome(); init(); setInterval(poll,1000); setInterval(tickCd,250);
+// once signed in, the patient's saved language wins
+Patient.onRender=S=>{ if(S&&S.language&&S.language!==UI.lang&&!Patient.busy){ setLang(S.language); chrome(); p._html=null; Patient.render(); } };
+Patient.onAuth=()=>init();
+function init(){ const a=!!store(PK); loginView.hidden=a; p.hidden=!a; if(a) Patient.poll(); else em.focus(); }
+chrome(); Patient.render(); init(); setInterval(()=>Patient.poll(),1000);
 </script>
 </body>
 </html>

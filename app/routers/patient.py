@@ -9,7 +9,7 @@ from .. import clock, views
 from ..agent import orchestrator as orch
 from ..config import get_settings
 from ..db import get_session
-from ..models import Alert, Reading, User
+from ..models import Alert, MonitoringPause, Reading, User
 from ..rules import reading_reason, should_trigger
 from ..schemas import AnswerIn, ApproveIn, ReadingIn
 from ..security import current_patient
@@ -49,12 +49,13 @@ async def ingest_reading(session: AsyncSession, user: User, body: ReadingIn, *, 
         recent = list((await session.execute(select(Reading).where(
             Reading.user_id == user.user_id, Reading.time >= now - timedelta(minutes=2)).order_by(Reading.time))).scalars().all())
     triggered, alert = False, None
-    if should_trigger(recent, r, now, s):
+    paused = await session.get(MonitoringPause, user.user_id) is not None
+    if not paused and should_trigger(recent, r, now, s):
         alert = await orch.start_check_in(session, user, r, "watch")
         triggered = alert is not None
     await session.commit()
     return {"reading_id": r.reading_id, "abnormal_reason": reading_reason(r.heart_rate, r.oxygen, s),
-            "triggered": triggered, "alert_id": alert.alert_id if alert else None}
+            "triggered": triggered, "alert_id": alert.alert_id if alert else None, "paused": paused}
 
 
 @router.post("/readings", status_code=201)
@@ -77,6 +78,17 @@ async def ask_for_help(user: User = Depends(current_patient), session: AsyncSess
         raise HTTPException(409, "No reading yet - connect the watch first")
     alert = await orch.start_check_in(session, user, last, "manual")
     return {"alert_id": alert.alert_id}
+
+
+@router.post("/alerts/sos", status_code=201)
+async def emergency_button(user: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
+    """"Emergency 15" button: straight to the emergency flow (10 s cancel window, then call + caregivers)."""
+    last = (await session.execute(select(Reading).where(Reading.user_id == user.user_id)
+                                  .order_by(Reading.time.desc()).limit(1))).scalar_one_or_none()
+    if last is None:
+        raise HTTPException(409, "No reading yet - connect the watch first")
+    await orch.patient_sos(session, user, last)
+    return await views.patient_state(session, user)
 
 
 @router.post("/alerts/{alert_id}/answer")

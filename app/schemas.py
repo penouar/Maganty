@@ -61,3 +61,7 @@ class AnswerIn(BaseModel):
 
 class ApproveIn(BaseModel):
     approve: bool
+
+
+class MonitoringIn(BaseModel):
+    paused: bool
