@@ -19,6 +19,14 @@ class Settings(BaseSettings):
     model_provider: str = "mock"  # mock | anthropic
     anthropic_api_key: str = ""
     model_name: str = "claude-sonnet-5-5"
+    model_effort: str = "low"  # low | medium | high: lower = faster (PRD: recommendation within 5 s)
+    model_timeout_seconds: float = 8.0  # per call; also capped by what is left of the 90 s check-in
+    model_max_tokens: int = 2048
+    timezone: str = "Africa/Casablanca"  # for "time of day" sent to the model
+
+    # Personal baseline (pending clinical review)
+    baseline_days: int = 14
+    baseline_min_readings: int = 5
 
     # Demo tools (watch simulator, skip time, reset, call log). The emergency call is always simulated.
     simulate_providers: bool = True

@@ -6,7 +6,7 @@ from datetime import timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import clock, i18n
+from .. import baseline, clock, i18n
 from ..config import get_settings
 from ..models import (
     Action, ActionStatus, Alert, AlertState, CaregiverLink, MedicalPlan,
@@ -15,6 +15,7 @@ from ..models import (
 from .. import notify
 from ..providers import get_provider
 from .gate import require_yes
+from ..rules import reading_reason
 from .model_interface import Facts, QA
 
 
@@ -48,15 +49,32 @@ def ask_patient(session: AsyncSession, alert: Alert, key: str | None, text: str 
     return qa
 
 
+def time_of_day(now) -> str:
+    try:
+        from zoneinfo import ZoneInfo
+        hour = now.astimezone(ZoneInfo(get_settings().timezone)).hour
+    except Exception:  # no tz database: fall back to UTC
+        hour = now.hour
+    return "night" if hour < 6 else "morning" if hour < 12 else "afternoon" if hour < 18 else "evening"
+
+
 async def build_facts(session: AsyncSession, alert: Alert, lang: str, questions_left: int) -> Facts:
+    """Minimum data for the model (System Design): no name, phone or exact location."""
     s = get_settings()
     readings = await get_readings(session, alert.user_id)
     alerts = await get_recent_alerts(session, alert.user_id, alert.alert_id)
     plan = await get_medical_plan(session, alert.user_id)
+    base = await baseline.personal_baseline(session, alert.user_id)
     now = clock.now()
     trig = alert.trigger_reading
+    trend = None
+    if base:
+        trend = {"heart_rate_vs_baseline": trig.heart_rate - base["heart_rate"],
+                 "oxygen_vs_baseline": trig.oxygen - base["oxygen"]}
+    elapsed = (now - clock.aware(alert.time)).total_seconds()
     return Facts(
-        trigger={"heart_rate": trig.heart_rate, "oxygen": trig.oxygen, "source": alert.trigger_source},
+        trigger={"heart_rate": trig.heart_rate, "oxygen": trig.oxygen, "source": alert.trigger_source,
+                 "reason": reading_reason(trig.heart_rate, trig.oxygen, s)},
         recent_readings=[{"heart_rate": r.heart_rate, "oxygen": r.oxygen,
                           "seconds_ago": int((now - clock.aware(r.time)).total_seconds())} for r in readings],
         recent_alerts=[{"outcome": a.outcome.value, "hours_ago": round((now - clock.aware(a.time)).total_seconds() / 3600, 1)}
@@ -65,6 +83,12 @@ async def build_facts(session: AsyncSession, alert: Alert, lang: str, questions_
         qa=[QA(q.key, q.question, q.answer) for q in alert.questions],
         language=lang,
         questions_left=questions_left,
+        baseline=base,
+        trend=trend,
+        time_of_day=time_of_day(now),
+        medicine_taken_today=None,   # phase 4: reminders / adherence log
+        appointment_attended=None,   # phase 4: appointments
+        seconds_left=max(0, int(s.max_check_in_seconds - elapsed)),
     )
 
 

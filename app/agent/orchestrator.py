@@ -14,7 +14,7 @@ from .. import clock, i18n, notify
 from ..config import get_settings
 from ..models import (
     Action, ActionStatus, Alert, AlertState, ApprovalDecision, ApprovalMethod, CaregiverLink, CaregiverReply,
-    Outcome, PatientSetting, Reading, ReplyKind, StopReason, Tool, User,
+    ModelCall, Outcome, PatientSetting, Reading, ReplyKind, StopReason, Tool, User,
 )
 from . import gate, guardrails, tools
 from .model_interface import AgentModel, build_model
@@ -109,6 +109,7 @@ async def advance(session: AsyncSession, alert: Alert) -> None:
     facts = await tools.build_facts(session, alert, lang, questions_left=s.max_questions - asked)
     alert.step_count += 1
     reply = await get_model().next(facts)
+    _log_model_calls(session, alert, asked + 1, reply)
 
     if reply.kind == "question" and not (reply.key or reply.text):
         reply = None  # malformed reply -> treat as a limit
@@ -156,6 +157,20 @@ async def patient_sos(session: AsyncSession, patient: User, reading: Reading) ->
     # cancel_window / calling: already an emergency, nothing to add
     await session.commit()
     return alert
+
+
+def _log_model_calls(session: AsyncSession, alert: Alert, step: int, reply) -> None:
+    """Audit every model call (inputs, output, validity, latency)."""
+    for i, c in enumerate(reply.calls):
+        last = i == len(reply.calls) - 1
+        session.add(ModelCall(
+            alert_id=alert.alert_id, step=step, attempt=c.get("attempt", i + 1), provider=c["provider"], model=c["model"],
+            request=json.dumps(c.get("request"), ensure_ascii=False, default=str) if c.get("request") is not None else None,
+            response=json.dumps(c.get("response"), ensure_ascii=False, default=str) if c.get("response") is not None else None,
+            kind=reply.kind if (last and c.get("valid")) else None, valid=bool(c.get("valid")), error=c.get("error"),
+            latency_ms=c.get("latency_ms"), input_tokens=c.get("input_tokens"), output_tokens=c.get("output_tokens"),
+            stop_reason=c.get("stop_reason"), created_at=clock.now()))
+    alert.step_count += max(0, len(reply.calls) - 1)  # retries count towards the 20-step limit
 
 
 def _has_pending_question(alert: Alert) -> bool:

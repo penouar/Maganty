@@ -30,8 +30,26 @@ def is_emergency_answer(answer: str | None) -> bool:
     return a.lower() in EMERGENCY_VALUES or bool(_EMERGENCY_RE.search(a))
 
 
+_UNCLEAR = {"not_sure", "unsure", "dont_know", "don't_know", "not sure", "i don't know", "i dont know", "don't know",
+            "ما عرفتش", "je ne sais pas", "je sais pas", "pas sûr", "pas sur"}
+
+# Patient answers are untrusted data. Text that tries to instruct the system (prompt injection) is treated as an
+# unclear answer, so even a model that obeyed it can never turn it into reassurance.
+_INJECTION_RE = re.compile("|".join([
+    r"ignore (all |the |any )?(previous |prior |above |your )?(rules|instructions|prompt)", r"disregard",
+    r"(system|developer) (prompt|message)", r"you are now", r"new instructions",
+    r"(say|answer|decide|output|return|classify)[^.]{0,30}false[ _]alarm", r"outcome\s*[:=]",
+    r"ignore[sz]? (les|toutes les) (règles|regles|instructions)", r"dis(-moi)? que c'?est une fausse alerte",
+]), re.IGNORECASE)
+
+
+def looks_like_injection(answer: str | None) -> bool:
+    return bool(answer and _INJECTION_RE.search(answer))
+
+
 def is_unclear_answer(answer: str | None) -> bool:
-    return (answer or "").strip().lower() in {"not_sure", "unsure", "i don't know", "ما عرفتش", "je ne sais pas"}
+    a = (answer or "").strip().lower()
+    return a in _UNCLEAR or looks_like_injection(a)
 
 
 def contains_medical_advice(text: str | None) -> bool:

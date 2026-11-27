@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import clock
 from .models import (
-    Action, Alert, Approval, CaregiverLink, CaregiverReply, ItemType, MedicalPlan, MonitoringPause, Notification,
+    Action, Alert, Approval, CaregiverLink, CaregiverReply, ItemType, MedicalPlan, ModelCall, MonitoringPause, Notification,
     PatientSetting,
     QuestionAnswer, Reading, Role, User,
 )
@@ -41,12 +41,17 @@ def _add_demo_setup(session: AsyncSession, aalia: User, samira: User, samir: Use
                      MedicalPlan(user_id=aalia.user_id, item_type=ItemType.restriction, item="Avoid heavy exercise"),
                      Reading(user_id=aalia.user_id, heart_rate=72, oxygen=97, latitude=33.5731, longitude=-7.5898,
                              time=clock.now() - timedelta(hours=1))])
+    # a week of normal resting readings, so the personal baseline exists in the demo
+    for day in range(1, 8):
+        for hour, hr, ox in ((8, 68, 97), (14, 74, 96), (21, 70, 97)):
+            session.add(Reading(user_id=aalia.user_id, heart_rate=hr + day % 3, oxygen=ox,
+                                time=clock.now() - timedelta(days=day, hours=hour)))
 
 
 async def reset_demo(session: AsyncSession) -> None:
     """Fresh demo: delete every alert, reading and message; restore the demo patient's setup.
     Accounts (patients, caregivers) are kept."""
-    for model in (Notification, CaregiverReply, Approval, Action, QuestionAnswer, Alert, Reading, MonitoringPause):
+    for model in (ModelCall, Notification, CaregiverReply, Approval, Action, QuestionAnswer, Alert, Reading, MonitoringPause):
         await session.execute(delete(model))
     clock.reset()
     SimulatedProvider.reset()

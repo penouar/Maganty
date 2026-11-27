@@ -269,3 +269,25 @@ class MonitoringPause(Base):
     __tablename__ = "monitoring_pauses"
     patient_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"), primary_key=True)
     paused_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ModelCall(Base):
+    """ADDED (phase 3): audit log of every AI model call - what was sent (minimum data), what came back,
+    whether it passed validation, and how long it took (PRD: recommendation within 5 s)."""
+    __tablename__ = "model_calls"
+    model_call_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    alert_id: Mapped[int | None] = mapped_column(ForeignKey("alerts.alert_id"), index=True)
+    step: Mapped[int] = mapped_column(Integer, default=1)  # 1 = first question, ...
+    attempt: Mapped[int] = mapped_column(Integer, default=1)  # 2 = the single retry
+    provider: Mapped[str] = mapped_column(String(20))
+    model: Mapped[str] = mapped_column(String(60))
+    request: Mapped[str | None] = mapped_column(Text)
+    response: Mapped[str | None] = mapped_column(Text)
+    kind: Mapped[str | None] = mapped_column(String(20))  # question | decision (when valid)
+    valid: Mapped[bool] = mapped_column(Boolean, default=False)
+    error: Mapped[str | None] = mapped_column(String(300))
+    latency_ms: Mapped[int | None] = mapped_column(Integer)
+    input_tokens: Mapped[int | None] = mapped_column(Integer)
+    output_tokens: Mapped[int | None] = mapped_column(Integer)
+    stop_reason: Mapped[str | None] = mapped_column(String(40))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

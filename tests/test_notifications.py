@@ -162,4 +162,5 @@ async def test_legacy_database_is_stamped_and_upgraded_keeping_data(mig_db):
         ver = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar_one()
     await eng.dispose()
     assert row[0] == 2 and row[1] == 1 and row[2] == "caregiver_alert" and row[3] == "sms" and row[4] is not None
-    assert ver == "0002_in_app_notifications"
+    from alembic.script import ScriptDirectory
+    assert ver == ScriptDirectory.from_config(alembic_config()).get_current_head()
