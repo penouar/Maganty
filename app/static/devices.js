@@ -7,6 +7,16 @@ const PK = 'maganty_token_patient', CK = 'maganty_token_caregiver';
 /* ------------------------------------------------------------------ copy */
 const COPY = {
 en:{and:' and ',
+ speak:'Speak your answer',listening:'Listening…',stopListening:'Done',heard:'I heard:',sendV:'Send',retry:'Try again',autoSend:'Sending in',
+ noVoice:'Voice answers are not available in this browser. Tap your answer.',noTts:'Questions cannot be read aloud in this browser.',
+ voiceDenied:'The microphone is not allowed. Tap your answer.',notCaught:'I did not catch that. Try again or tap your answer.',
+ speakPause:'Timer paused while you speak · {n}s of pause left',volume:'Volume',tutBtn:'❓ Tutorial',
+ tutTitle:'Quick tour · about 1 minute',next:'Next',skip:'Skip',startUsing:'Start',
+ tut1:'Colours',tut1s:'Green: all good. Orange: we are checking with you. Red: emergency.',
+ tut2:'Stop',tut2s:'Doing sport? Tap “Stop, I’m OK” to end the questions.',
+ tut3:'Yes / No',tut3s:'Answer with one tap. “Not sure” is always there.',
+ tut4:'Cancel',tut4s:'Before 15 is called you have 10 seconds to cancel.',
+ tut5:'Voice',tut5s:'Tap 🎤 and speak. You see what was understood before it is sent, and can try again.',
  what:'What to do now',gAtt:'Call {p}. If there is no answer, go to them or call 15. Then tap “I’m coming”.',gEm:'Emergency: 15 is being called. Call {p} and go to them if you can.',gLabel:'Guidance pending clinical review',
  nAtt:'{p} needs attention',nEm:'Emergency: {p}',nFail:'Call to 15 failed for {p}',nFailB:'The automatic call failed. Call 15 now.',openAlert:'Open alert',later:'Later',notesT:'Notifications',noNotes:'No notifications yet.',
  live:'Live',reconnecting:'Reconnecting…',back:'← Back',
@@ -34,6 +44,16 @@ en:{and:' and ',
  errHr:'Heart rate must be 20–250.',errOx:'Oxygen must be 50–100.',normal:'{h} bpm, {o}%: normal. No check-in.',pausedToast:'Monitoring is paused: no check-in.',
  resetDone:'Fresh demo ready.',noMsgs:'Nothing sent yet.',lWatch:'Watch',lPhone:'{p}’s phone',sound:'Sound',lang:'Language',noReading:'No reading yet',signOut:'Sign out'},
 fr:{and:' et ',
+ speak:'Répondre à voix haute',listening:'J’écoute…',stopListening:'Terminé',heard:'J’ai compris :',sendV:'Envoyer',retry:'Réessayer',autoSend:'Envoi dans',
+ noVoice:'La réponse vocale n’est pas disponible dans ce navigateur. Touchez votre réponse.',noTts:'Les questions ne peuvent pas être lues à voix haute dans ce navigateur.',
+ voiceDenied:'Le micro n’est pas autorisé. Touchez votre réponse.',notCaught:'Je n’ai pas compris. Réessayez ou touchez votre réponse.',
+ speakPause:'Minuteur en pause pendant que vous parlez · {n} s de pause restantes',volume:'Volume',tutBtn:'❓ Tutoriel',
+ tutTitle:'Visite rapide · environ 1 minute',next:'Suivant',skip:'Passer',startUsing:'Commencer',
+ tut1:'Couleurs',tut1s:'Vert : tout va bien. Orange : on vérifie avec vous. Rouge : urgence.',
+ tut2:'Stop',tut2s:'Vous faites du sport ? Touchez « Stop, ça va » pour arrêter les questions.',
+ tut3:'Oui / Non',tut3s:'Répondez d’un seul geste. « Je ne sais pas » est toujours proposé.',
+ tut4:'Annuler',tut4s:'Avant l’appel au 15, vous avez 10 secondes pour annuler.',
+ tut5:'Voix',tut5s:'Touchez 🎤 et parlez. Vous voyez ce qui a été compris avant l’envoi, et pouvez réessayer.',
  what:'Que faire maintenant',gAtt:'Appelez {p}. Sans réponse, allez sur place ou appelez le 15. Puis appuyez sur « J’arrive ».',gEm:'Urgence : le 15 est appelé. Appelez {p} et allez sur place si possible.',gLabel:'Conseils en attente de validation clinique',
  nAtt:'{p} a besoin d’attention',nEm:'Urgence : {p}',nFail:'Échec de l’appel au 15 pour {p}',nFailB:'L’appel automatique a échoué. Appelez le 15 maintenant.',openAlert:'Ouvrir l’alerte',later:'Plus tard',notesT:'Notifications',noNotes:'Aucune notification.',
  live:'En direct',reconnecting:'Reconnexion…',back:'← Retour',
@@ -61,6 +81,16 @@ fr:{and:' et ',
  errHr:'Le rythme doit être entre 20 et 250.',errOx:'L’oxygène doit être entre 50 et 100.',normal:'{h} bpm, {o} % : normal. Pas de vérification.',pausedToast:'Suivi en pause : pas de vérification.',
  resetDone:'Nouvelle démo prête.',noMsgs:'Rien n’a été envoyé.',lWatch:'Montre',lPhone:'Téléphone de {p}',sound:'Son',lang:'Langue',noReading:'Pas encore de mesure',signOut:'Se déconnecter'},
 darija:{and:' و ',
+ speak:'جاوب بالهضرة',listening:'كنسمع…',stopListening:'صافي',heard:'فهمت:',sendV:'صيفط',retry:'عاود',autoSend:'كيتصيفط من بعد',
+ noVoice:'الجواب بالصوت ما خدامش فهاد المتصفح. كليكي على الجواب.',noTts:'هاد المتصفح ما يقدرش يقرا الأسئلة بالصوت.',
+ voiceDenied:'الميكروفون ما عندوش الإذن. كليكي على الجواب.',notCaught:'ما فهمتش مزيان. عاود ولا كليكي على الجواب.',
+ speakPause:'الوقت واقف حتى تسالي الهضرة · باقي {n} ث',volume:'الصوت',tutBtn:'❓ شرح',
+ tutTitle:'شرح سريع · تقريبا دقيقة',next:'التالي',skip:'دوز',startUsing:'بدا',
+ tut1:'الألوان',tut1s:'الخضر: كلشي مزيان. البرتقالي: كنسولوك. الحمر: حالة مستعجلة.',
+ tut2:'وقف',tut2s:'كدير الرياضة؟ كليكي على «وقف، أنا لاباس» باش توقف الأسئلة.',
+ tut3:'إيه / لا',tut3s:'جاوب بكليكة وحدة. «ما عرفتش» ديما كاينة.',
+ tut4:'إلغاء',tut4s:'قبل ما نعيطو للـ15 عندك 10 ثواني باش تلغي.',
+ tut5:'الصوت',tut5s:'كليكي على 🎤 وهضر. غادي تشوف شنو فهمنا قبل ما يتصيفط، وتقدر تعاود.',
  what:'شنو دير دابا',gAtt:'عيط لـ {p}. إلا ما كاينش جواب، سير للدار ولا عيط للـ15. من بعد كليكي على «غادي نجي دابا».',gEm:'طوارئ: كنعيطو للـ15. عيط لـ {p} وسير إلا قدرتي.',gLabel:'النصائح فانتظار المراجعة الطبية',
  nAtt:'تنبيه: {p}',nEm:'طوارئ: {p}',nFail:'العيطة للـ15 ما خدماتش ({p})',nFailB:'العيطة الأوتوماتيكية ما خدماتش. عيط للـ15 دابا.',openAlert:'حل التنبيه',later:'من بعد',notesT:'الإشعارات',noNotes:'ما كاين حتى إشعار.',
  live:'مباشر',reconnecting:'كنعاودو الاتصال…',back:'← رجوع',
@@ -92,6 +122,8 @@ const UI = {
   lang: store('maganty_lang') || 'darija',
   sound: store('maganty_sound') !== 'off',
   dismissed: new Set(JSON.parse(store('maganty_dismissed') || '[]')),
+  volume: Math.min(1, Math.max(0, +(store('maganty_volume') ?? 1))),
+  tut: null,  // tutorial step (null = closed)
 };
 function tr(k, o = {}) { const s = (COPY[UI.lang] || COPY.en)[k] ?? COPY.en[k] ?? k; return s.replace(/\{(\w+)\}/g, (_, x) => o[x] ?? ''); }
 function names(list) {
@@ -124,6 +156,63 @@ function drawHeart() {
   document.querySelectorAll('.ga').forEach(e => e.setAttribute('d', HEART.paused ? '' : d + 'L200 60L0 60Z'));
   document.querySelectorAll('.hrn').forEach(e => { e.textContent = HEART.paused || HEART.value == null ? '--' : HEART.value; });
 }
+
+/* ------------------------------------------------------------------ speech (swappable)
+   Two small interfaces. The Web Speech API is the free default; another provider only has to implement
+   the same methods (supported, speak/cancel; supported, start/stop). Audio is never stored or sent. */
+const LOCALES = { en: ['en-US'], fr: ['fr-FR'], darija: ['ar-MA', 'ar'] };
+const SpeechOut = {
+  get supported() { return !!window.speechSynthesis; },
+  voiceFor(lang) {
+    const vs = window.speechSynthesis ? speechSynthesis.getVoices() : [];
+    for (const want of LOCALES[lang] || ['en-US']) {
+      const v = vs.find(x => (x.lang || '').toLowerCase().startsWith(want.toLowerCase()));
+      if (v) return v;
+    }
+    return null;
+  },
+  speak(text, lang, volume) {
+    if (!this.supported || !text) return false;
+    const u = new SpeechSynthesisUtterance(text), v = this.voiceFor(lang);
+    u.lang = v ? v.lang : (LOCALES[lang] || ['en-US'])[0];
+    if (v) u.voice = v;
+    u.volume = volume;
+    speechSynthesis.cancel(); speechSynthesis.speak(u);
+    return true;
+  },
+  cancel() { if (this.supported) speechSynthesis.cancel(); },
+};
+const SpeechIn = {
+  rec: null,
+  get supported() { return !!(window.SpeechRecognition || window.webkitSpeechRecognition); },
+  // o: {lang, onPartial(text), onFinal(text, confidence|null), onError(code), onEnd()}
+  start(o) {
+    const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!R) return o.onError && o.onError('unsupported');
+    const langs = LOCALES[o.lang] || ['en-US'];
+    const run = i => {
+      const r = new R(); let done = false;
+      this.rec = r; r.lang = langs[i]; r.interimResults = true; r.maxAlternatives = 1; r.continuous = false;
+      r.onresult = e => {
+        let text = '', conf = null, fin = false;
+        for (const res of e.results) { text += res[0].transcript; if (res.isFinal) { fin = true; conf = res[0].confidence; } }
+        if (fin) { done = true; o.onFinal(text.trim(), conf ? conf : null); } else if (o.onPartial) o.onPartial(text);
+      };
+      r.onerror = e => {
+        if (e.error === 'language-not-supported' && i + 1 < langs.length) { done = true; return run(i + 1); }  // ar-MA -> ar
+        if (e.error === 'no-speech' || e.error === 'aborted') return;
+        done = true;
+        if (o.onError) o.onError(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'denied' : e.error);
+      };
+      r.onend = () => { if (this.rec === r) this.rec = null; if (!done && o.onEnd) o.onEnd(); };
+      try { r.start(); } catch (err) { if (o.onError) o.onError('start'); }
+    };
+    run(0);
+  },
+  stop() { if (this.rec) { try { this.rec.stop(); } catch (e) { /* already stopped */ } } },
+};
+window.MAGANTY_SPEECH = { in: SpeechIn, out: SpeechOut };  // swap point
+const CONFIRM_SECONDS = 4;  // tap-to-correct window; the server keeps the pause running (within the 30 s cap)
 
 /* ------------------------------------------------------------------ countdowns */
 const CD = {};
@@ -208,8 +297,10 @@ function renderPatient(el, S) {
           <div class="sub">${S.paused ? tr('pausedS') : odd ? tr('unusualS') : S.latest_reading ? tr('idleS') : tr('noReading')}</div>`;
     bot = S.paused ? B('pri', tr('resume'), 'pause', 'false') : B('pri', tr('dont'), 'manual') + `<button type="button" class="lnk" data-act="pause" data-arg="true">${tr('pause')}</button>`;
   } else if (v.kind === 'asking') {
-    mid = NUM('s') + `<div class="q" dir="auto">${esc(v.q.text)}</div><span class="sr-only">${tr('qn', { n: v.q.number, m: S.max_questions })}</span>` + TB(key);
-    bot = choicesHtml(v.q) + SOS() + `<button type="button" class="lnk" data-act="stopQ">${tr('stopQ')}</button>`;
+    const pauseLine = v.a.speaking ? `<div class="tm paused">⏸ ${tr('speakPause', { n: v.a.pause_left_seconds })}</div>` : TB(key);
+    const voiceOn = Patient.voice.phase !== 'idle';  // keep the phone readable: no chip, compact choices (still tappable)
+    mid = (voiceOn ? '' : NUM('s')) + `<div class="q${voiceOn ? ' m' : ''}" dir="auto">${esc(v.q.text)}</div><span class="sr-only">${tr('qn', { n: v.q.number, m: S.max_questions })}</span>` + pauseLine;
+    bot = voiceHtml() + (voiceOn ? `<div class="compact">${choicesHtml(v.q, true)}</div>` : choicesHtml(v.q)) + SOS() + `<button type="button" class="lnk" data-act="stopQ">${tr('stopQ')}</button>`;
   } else if (v.kind === 'approve') {
     mid = NUM('s') + `<div class="q">${esc(tr('ask', { c: names(S.caregivers) }))}</div><div class="sub">${tr('askS')}</div>` + TB(key);
     bot = B('pri', tr('yes'), 'approve', 'true') + B('', tr('no'), 'approve', 'false') + SOS();
@@ -230,8 +321,29 @@ function renderPatient(el, S) {
     mid = (['fine', 'stopped', 'cancelled'].includes(v.r) ? NUM() + G() : '') + `<div class="q" dir="auto">${esc(t1)}</div>${t2 ? `<div class="sub">${esc(t2)}</div>` : ''}`;
     bot = B('pri', tr('okb'), 'dismiss');
   }
-  paint(el, top + `<div class="mid">${mid}</div><div class="bot">${bot}</div>`, ALERTING[v.kind] || (v.kind === 'result' && ['called', 'callFail'].includes(v.r)));
+  paint(el, top + `<div class="mid">${mid}</div><div class="bot">${bot}</div>` + tutorialHtml(), ALERTING[v.kind] || (v.kind === 'result' && ['called', 'callFail'].includes(v.r)));
   return v;
+}
+function voiceHtml() {
+  const V = Patient.voice;
+  const tts = UI.sound && !SpeechOut.supported ? `<div class="vwarn" role="note">🔇 ${tr('noTts')}</div>` : '';
+  if (!SpeechIn.supported) return tts + `<div class="vwarn" role="note">🎤✕ ${tr('noVoice')}</div>`;
+  if (V.phase === 'listening') return `<div class="vbox listening" aria-live="polite"><div class="vlab"><span class="rec" aria-hidden="true"></span>${tr('listening')}</div>
+    <div class="vtext" dir="auto">${esc(V.text) || '…'}</div>${B('', tr('stopListening'), 'vstop')}</div>`;
+  if (V.phase === 'confirm') return `<div class="vbox" aria-live="assertive"><div class="vlab">${tr('heard')}</div>
+    <div class="vtext big" dir="auto">“${esc(V.text)}”</div><div class="row2">${B('pri', '✓ ' + tr('sendV'), 'vsend')}${B('', '↺ ' + tr('retry'), 'vretry')}</div>
+    <div class="tm">${tr('autoSend')} ${CDN('vc', 's')}</div></div>`;
+  return tts + B('mic', '🎤 ' + tr('speak'), 'mic');
+}
+const TUT = [['🟢🟠🔴', 'tut1'], ['✋', 'tut2'], ['👍👎', 'tut3'], ['⏱️', 'tut4'], ['🎤', 'tut5']];
+function tutorialHtml() {
+  if (UI.tut == null) return '';
+  const [ico, k] = TUT[UI.tut], last = UI.tut === TUT.length - 1;
+  const dots = TUT.map((_, i) => `<i class="${i === UI.tut ? 'on' : ''}"></i>`).join('');
+  return `<div class="pop tut" role="dialog" aria-modal="true" aria-labelledby="tutT"><div class="pop-card">
+    <div class="sub" style="font-size:13px">${tr('tutTitle')}</div><div class="pop-ico" aria-hidden="true">${ico}</div>
+    <div class="q m" id="tutT">${tr(k)}</div><div class="sub">${tr(k + 's')}</div><div class="dots" aria-hidden="true">${dots}</div>
+    ${B('pri', last ? tr('startUsing') : tr('next'), 'tutNext')}${last ? '' : `<button type="button" class="lnk" data-act="tutSkip">${tr('skip')}</button>`}</div></div>`;
 }
 function renderWatch(el, S) {
   const v = patientView(S);
@@ -240,7 +352,7 @@ function renderWatch(el, S) {
   const vo = UI.sound && ALERTING[v.kind] ? '<div class="wv" aria-hidden="true"><i></i><i></i><i></i><i></i></div>' : '';
   let h;
   if (v.kind === 'idle') h = NUM() + G() + (S.paused ? B('pri', tr('resume'), 'pause', 'false') : `<button type="button" class="lnk" data-act="pause" data-arg="true">${tr('pauseShort')}</button>`);
-  else if (v.kind === 'asking') h = `<div class="q" dir="auto">${esc(v.q.text)}</div>${vo}<div class="tm">${CDN(key, 's')}</div>` + choicesHtml(v.q, true) + SOS();
+  else if (v.kind === 'asking') h = `<div class="q" dir="auto">${esc(v.q.text)}</div>${vo}<div class="tm">${v.a.speaking ? '⏸' : CDN(key, 's')}</div>` + choicesHtml(v.q, true) + SOS();
   else if (v.kind === 'approve') h = `<div class="q">${esc(tr('ask', { c: names(S.caregivers) }))}</div>${vo}<div class="tm">${CDN(key, 's')}</div><div class="row2">${B('pri', tr('okb'), 'approve', 'true')}${B('', tr('no'), 'approve', 'false')}</div>` + SOS();
   else if (v.kind === 'waiting') h = `<div class="q">${esc(tr('wait', { c: names(S.caregivers) }))}</div>${vo}<div class="tm">${CDN(key, 's')}</div>` + SOS();
   else if (v.kind === 'cancel') h = `<div class="q">${tr('emg')}</div><div class="big">${CDN(key)}</div>` + B('pri', tr('stop'), 'cancel');
@@ -251,9 +363,11 @@ function renderWatch(el, S) {
 
 /* ------------------------------------------------------------------ patient controller */
 const Patient = {
-  S: null, busy: false, spoken: '', views: [],
+  S: null, busy: false, spoken: '', views: [], voice: { phase: 'idle', text: '', conf: null, qa: null, timer: null },
   attach(el, kind) { this.views.push({ el, kind }); el.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) this.act(b.dataset.act, b.dataset.arg, b); }); },
   render() {
+    const a = this.S && this.S.alert;  // the question changed or was answered elsewhere: drop the voice flow
+    if (this.voice.phase !== 'idle' && !(a && a.state === 'asking' && a.question && a.question.qa_id === this.voice.qa)) this.voiceReset(false);
     let v;
     this.views.forEach(x => { if (x.kind === 'watch') renderWatch(x.el, this.S); else v = renderPatient(x.el, this.S); });
     if (this.S) heartFrom(this.S.latest_reading, this.S.paused);
@@ -268,24 +382,72 @@ const Patient = {
     const key = UI.lang + '|' + text;
     if (!text || key === this.spoken) { if (!text) this.spoken = ''; return; }
     this.spoken = key;
-    if (!UI.sound) return;
-    const u = new SpeechSynthesisUtterance(text); u.lang = { en: 'en-US', fr: 'fr-FR', darija: 'ar-MA' }[UI.lang];
-    speechSynthesis.cancel(); speechSynthesis.speak(u);
+    if (!UI.sound || this.voice.phase !== 'idle') return;  // never talk over the microphone
+    SpeechOut.speak(text, UI.lang, UI.volume);
   },
+  voiceReset(tellServer) {
+    const was = this.voice.phase !== 'idle';
+    clearTimeout(this.voice.timer); SpeechIn.stop();
+    this.voice = { phase: 'idle', text: '', conf: null, qa: null, timer: null };
+    delete CD.vc;
+    if (tellServer && was) this.speaking(false);
+  },
+  async speaking(active) {
+    const a = this.S && this.S.alert;
+    if (!a) return;
+    try { const r = await api(`/alerts/${a.alert_id}/speaking`, { method: 'POST', body: { active } }, PK); if (r && r.language) { this.S = r; this.render(); } }
+    catch (e) { /* the 15 s rule keeps running on the server either way */ }
+  },
+  listen() {
+    const a = this.S && this.S.alert;
+    if (!a || !a.question) return;
+    clearTimeout(this.voice.timer); delete CD.vc;
+    this.voice = { phase: 'listening', text: '', conf: null, qa: a.question.qa_id, timer: null };
+    SpeechOut.cancel(); this.render(); this.speaking(true);
+    SpeechIn.start({
+      lang: UI.lang,
+      onPartial: t => { if (this.voice.phase === 'listening') { this.voice.text = t; this.render(); } },
+      onFinal: (t, conf) => {
+        if (this.voice.phase !== 'listening') return;
+        if (!t) return this.notCaught('notCaught');
+        this.voice = { ...this.voice, phase: 'confirm', text: t, conf };
+        cdSet('vc', CONFIRM_SECONDS);
+        this.voice.timer = setTimeout(() => this.act('vsend'), CONFIRM_SECONDS * 1000);  // tap-to-correct window
+        this.render();
+      },
+      onError: code => { if (this.voice.phase === 'listening') this.notCaught(code === 'denied' ? 'voiceDenied' : 'notCaught'); },
+      onEnd: () => { if (this.voice.phase === 'listening') this.notCaught('notCaught'); },
+    });
+  },
+  notCaught(msg) { this.voiceReset(true); toast(tr(msg), 'warn', 4000); this.render(); },
   async poll() {
     if (!store(PK) || this.busy) return;
     try { this.S = await api('/alerts/state', {}, PK); this.render(); }
     catch (e) { if (e.message === 'auth' && this.onAuth) this.onAuth(); }
   },
   async act(name, arg, btn) {
-    if (this.busy) return;
     const a = this.S && this.S.alert;
+    if (name === 'tutNext') { UI.tut = UI.tut + 1 < TUT.length ? UI.tut + 1 : null; if (UI.tut == null) store('maganty_tutorial_done', '1'); this.views.forEach(x => { x.el._html = null; }); return this.render(); }
+    if (name === 'tutSkip') { UI.tut = null; store('maganty_tutorial_done', '1'); this.views.forEach(x => { x.el._html = null; }); return this.render(); }
+    if (name === 'mic' || name === 'vretry') return this.listen();
+    if (name === 'vstop') return SpeechIn.stop();  // the recogniser then delivers its final result
+    if (this.busy) return;
     if (name === 'dismiss') { if (a) dismiss('p' + a.alert_id); return this.render(); }
+    if (name === 'vsend') {
+      const V = this.voice;
+      if (V.phase !== 'confirm' || !a || !a.question || a.question.qa_id !== V.qa) return;
+      clearTimeout(V.timer); this.voice.phase = 'sending';
+      arg = V.text;
+    } else if (name === 'answer' && this.voice.phase !== 'idle') this.voiceReset(false);  // a tap wins; answering ends the pause
     this.busy = true;
     this.views.forEach(x => x.el.querySelectorAll('button').forEach(b => { b.disabled = true; }));
     try {
       let r;
-      if (name === 'answer') r = await api(`/alerts/${a.alert_id}/answer`, { method: 'POST', body: { qa_id: a.question.qa_id, answer: arg } }, PK);
+      if (name === 'answer') r = await api(`/alerts/${a.alert_id}/answer`, { method: 'POST', body: { qa_id: a.question.qa_id, answer: arg, source: 'tap' } }, PK);
+      else if (name === 'vsend') {  // spoken text uses the same endpoint; the server maps it cautiously
+        r = await api(`/alerts/${a.alert_id}/answer`, { method: 'POST', body: { qa_id: a.question.qa_id, answer: arg, source: 'voice', confidence: this.voice.conf } }, PK);
+        this.voiceReset(false);
+      }
       else if (name === 'stopQ') r = await api(`/alerts/${a.alert_id}/stop`, { method: 'POST' }, PK);
       else if (name === 'approve') r = await api(`/alerts/${a.alert_id}/approve`, { method: 'POST', body: { approve: arg === 'true' } }, PK);
       else if (name === 'cancel') r = await api(`/alerts/${a.alert_id}/cancel`, { method: 'POST' }, PK);

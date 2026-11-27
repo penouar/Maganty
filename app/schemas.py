@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, EmailStr, Field
 
 from .models import ItemType
@@ -56,7 +58,13 @@ class SimReadingIn(ReadingIn):
 
 class AnswerIn(BaseModel):
     qa_id: int
-    answer: str = Field(min_length=1, max_length=500)
+    answer: str = Field(min_length=1, max_length=500)  # a choice value, typed text, or a voice transcript
+    source: Literal["tap", "text", "voice"] = "tap"
+    confidence: float | None = Field(default=None, ge=0, le=1)  # speech recogniser confidence
+
+
+class SpeakingIn(BaseModel):
+    active: bool
 
 
 class ApproveIn(BaseModel):

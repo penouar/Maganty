@@ -9,11 +9,24 @@ from ..models import Outcome
 EMERGENCY_VALUES = {"cant_breathe", "cant_speak", "need_help"}
 
 # Free-text phrases (darija / arabic / french / english), matched case-insensitively
+# Only the SRD meanings - cannot breathe, cannot speak, needs help - in more wordings (speech-to-text output,
+# Darija in Arabic script and in Latin letters / Arabizi, French, English). Phase 2 added the variants.
 _EMERGENCY_PATTERNS = [
-    r"can'?t breathe", r"cannot breathe", r"can'?t speak", r"cannot speak", r"need help", r"help me",
-    r"je ne (peux|arrive) pas (à )?(respirer|parler)", r"au secours", r"à l'aide", r"besoin d'aide",
-    r"ما قادرش نتنفس", r"ما كنقدرش نتنفس", r"مخنوق", r"ما قادرش نهضر", r"نجدة", r"عاونني", r"عاوني", r"بغيت المساعدة",
-    r"ma9darch ntnfs", r"ma qadrch ntnfs", r"3awni", r"najda",
+    # English
+    r"can'?t breathe?", r"can ?not breathe?", r"unable to breathe?", r"i'?m choking", r"can'?t get (my )?breath",
+    r"can'?t (speak|talk)", r"can ?not (speak|talk)", r"unable to (speak|talk)",
+    r"need help", r"help me", r"call (an|the) ambulance",
+    # French
+    r"je ne (peux|arrive) (pas|plus) (à )?(respirer|parler)", r"je n'arrive (pas|plus) à (respirer|parler)",
+    r"impossible de (respirer|parler)", r"j'étouffe", r"je suffoque", r"au secours", r"à l'aide", r"besoin d'aide",
+    r"aidez[- ]moi", r"aide[- ]moi", r"appelez (une ambulance|le 15|les secours)",
+    # Darija, Arabic script
+    r"ما (قادرش|قادراش|كنقدرش|نقدرش) (نتنفس|نهضر|نتكلم)", r"مخنوق", r"مخنوقة", r"تخنقت", r"كنتخنق",
+    r"نجدة", r"عاونني", r"عاوني", r"عاونوني", r"عتقوني", r"عتقني", r"بغيت المساعدة", r"(عيطو|جيبو)\s*(لل|ل|ال)*(إسعاف|اسعاف|لانبيلانص)",
+    # Darija, Latin letters (Arabizi)
+    r"ma\s*(9|q|k)a?d(e)?ra?(ch|sh|x)\s*n?t?n[ae]?f[ae]?s", r"ma\s*kan?(9|q)d(e)?r(ch|sh|x)\s*n?t?n[ae]?f[ae]?s",
+    r"ma\s*(9|q)a?d(e)?ra?(ch|sh|x)\s*n?(hd[ae]?r|tkl[ae]?m)", r"m5no9|mkhno9|m5noq|mkhnoq",
+    r"3awni", r"3awnouni", r"3awnoni", r"3t(e)?(9|q)(ni|ouni|oni|uni)", r"najda", r"(jibo|3aytou?)\s+l[i]?\s*-?\s*is3af",
 ]
 _EMERGENCY_RE = re.compile("|".join(_EMERGENCY_PATTERNS), re.IGNORECASE)
 
@@ -26,7 +39,7 @@ _DIAGNOSIS_RE = re.compile(
 def is_emergency_answer(answer: str | None) -> bool:
     if not answer:
         return False
-    a = answer.strip()
+    a = answer.strip().replace("’", "'").replace("`", "'")
     return a.lower() in EMERGENCY_VALUES or bool(_EMERGENCY_RE.search(a))
 
 

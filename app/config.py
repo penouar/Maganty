@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     model_effort: str = "low"  # low | medium | high: lower = faster (PRD: recommendation within 5 s)
     model_timeout_seconds: float = 8.0  # per call; also capped by what is left of the 90 s check-in
     model_max_tokens: int = 2048
+    # Anthropic server-side refusal fallback (beta) on models that support it - see README; false = off
+    model_server_fallback: bool = True
     timezone: str = "Africa/Casablanca"  # for "time of day" sent to the model
 
     # Personal baseline (pending clinical review)
@@ -44,6 +46,8 @@ class Settings(BaseSettings):
     max_steps: int = 20
     max_check_in_seconds: int = 90
     answer_timeout_seconds: int = 15
+    speech_pause_max_seconds: int = 30  # total pause of the countdown while speaking, per check-in
+    voice_min_confidence: float = 0.5  # below this a spoken answer counts as "not sure"
     approval_timeout_seconds: int = 15
     cancel_window_seconds: int = 10
     caregiver_confirm_seconds: int = 120

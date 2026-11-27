@@ -13,6 +13,8 @@
 <nav class="pbar" id="langBar" aria-label="Language">
   <button type="button" data-l="en">English</button><button type="button" data-l="fr">Français</button><button type="button" data-l="darija">الدارجة</button>
   <button type="button" id="bSound" aria-pressed="true"></button>
+  <label class="vol"><span id="lVol" aria-hidden="true">🔉</span><input type="range" id="vol" min="0" max="1" step="0.1"></label>
+  <button type="button" id="bTut"></button>
 </nav>
 
 <section id="loginView" class="auth" hidden aria-labelledby="loginTitle" style="width:100%;margin-top:0">
@@ -34,7 +36,10 @@ Patient.attach(p,'phone');
 function chrome(){
   langBar.querySelectorAll('[data-l]').forEach(b=>{ b.classList.toggle('on',b.dataset.l===UI.lang); b.setAttribute('aria-pressed',b.dataset.l===UI.lang); });
   bSound.textContent=UI.sound?'🔊':'🔇'; bSound.setAttribute('aria-pressed',UI.sound); bSound.setAttribute('aria-label',tr('sound'));
+  vol.value=UI.volume; vol.setAttribute('aria-label',tr('volume')); bTut.textContent=tr('tutBtn');
 }
+vol.oninput=()=>{ UI.volume=+vol.value; store('maganty_volume',String(UI.volume)); };
+bTut.onclick=()=>{ UI.tut=0; p._html=null; Patient.render(); };
 langBar.onclick=async e=>{
   const l=e.target.dataset.l; if(!l||l===UI.lang) return;
   setLang(l); chrome(); p._html=null; Patient.render();
@@ -51,7 +56,10 @@ loginForm.onsubmit=async e=>{
 // once signed in, the patient's saved language wins
 Patient.onRender=S=>{ if(S&&S.language&&S.language!==UI.lang&&!Patient.busy){ setLang(S.language); chrome(); p._html=null; Patient.render(); } };
 Patient.onAuth=()=>init();
-function init(){ const a=!!store(PK); loginView.hidden=a; p.hidden=!a; if(a) Patient.poll(); else em.focus(); }
+function init(){
+  const a=!!store(PK); loginView.hidden=a; p.hidden=!a;
+  if(a){ if(!store('maganty_tutorial_done')) UI.tut=0; Patient.poll(); } else em.focus();  // first use: short tutorial (NFR4)
+}
 chrome(); Patient.render(); init(); setInterval(()=>Patient.poll(),1000);
 </script>
 </body>

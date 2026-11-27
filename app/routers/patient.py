@@ -11,7 +11,7 @@ from ..config import get_settings
 from ..db import get_session
 from ..models import Alert, MonitoringPause, Reading, User
 from ..rules import reading_reason, should_trigger
-from ..schemas import AnswerIn, ApproveIn, ReadingIn
+from ..schemas import AnswerIn, ApproveIn, ReadingIn, SpeakingIn
 from ..security import current_patient
 
 router = APIRouter(tags=["patient"])
@@ -95,7 +95,20 @@ async def emergency_button(user: User = Depends(current_patient), session: Async
 async def answer(alert_id: int, body: AnswerIn, user: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
     a = await _own_alert(session, user, alert_id)
     try:
-        await orch.submit_answer(session, a, body.qa_id, body.answer)
+        await orch.submit_answer(session, a, body.qa_id, body.answer, body.source, body.confidence)
+    except ValueError as e:
+        raise _wrap(e)
+    return await views.patient_state(session, user)
+
+
+@router.post("/alerts/{alert_id}/speaking")
+async def speaking(alert_id: int, body: SpeakingIn, user: User = Depends(current_patient),
+                   session: AsyncSession = Depends(get_session)):
+    """Voice: the patient started / stopped speaking (or is checking the transcript). Pauses the 15 s countdown,
+    at most 30 s per check-in in total."""
+    a = await _own_alert(session, user, alert_id)
+    try:
+        await orch.set_speaking(session, a, body.active)
     except ValueError as e:
         raise _wrap(e)
     return await views.patient_state(session, user)

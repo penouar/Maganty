@@ -173,6 +173,10 @@ class Alert(Base):
     latitude: Mapped[float | None] = mapped_column(Float)
     longitude: Mapped[float | None] = mapped_column(Float)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # ADDED (phase 2, voice): the 15 s no-answer countdown pauses only while the patient speaks, max 30 s per check-in
+    speech_pause_used_ms: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    speaking_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    paused_remaining_ms: Mapped[int | None] = mapped_column(Integer)  # countdown left when the pause started
 
     trigger_reading: Mapped[Reading] = relationship(foreign_keys=[trigger_reading_id])
     questions: Mapped[list["QuestionAnswer"]] = relationship(
@@ -193,6 +197,10 @@ class QuestionAnswer(Base):
     # ADDED
     key: Mapped[str] = mapped_column(String(60), default="free")
     choices: Mapped[str | None] = mapped_column(Text)  # JSON list of {value,label}
+    # ADDED (phase 2): how it was answered. The transcript is text only - audio is never stored.
+    answer_source: Mapped[str | None] = mapped_column(String(10))  # tap | text | voice
+    transcript: Mapped[str | None] = mapped_column(Text)
+    confidence: Mapped[float | None] = mapped_column(Float)
     asked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -290,4 +298,5 @@ class ModelCall(Base):
     input_tokens: Mapped[int | None] = mapped_column(Integer)
     output_tokens: Mapped[int | None] = mapped_column(Integer)
     stop_reason: Mapped[str | None] = mapped_column(String(40))
+    served_model: Mapped[str | None] = mapped_column(String(60))  # the model that actually answered (refusal fallback)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

@@ -101,6 +101,10 @@ async def patient_state(session: AsyncSession, user: User) -> dict:
                                       else json.loads(q.choices or "[]")),
                           "number": len(alert.questions)} if q and alert.state == AlertState.asking else None),
             "answers_recorded": len(answered),
+            "speaking": alert.speaking_since is not None,
+            "pause_left_seconds": max(0, s.speech_pause_max_seconds - (alert.speech_pause_used_ms or 0) // 1000
+                                      - (int((now - clock.aware(alert.speaking_since)).total_seconds())
+                                         if alert.speaking_since else 0)),
             "last_answer_recorded": (i18n.t("recorded", lang) if answered and q is not None else None),
             "actions": [action_view(a, lang, names) for a in alert.actions],
         }
@@ -135,7 +139,8 @@ async def caregiver_alert_view(session: AsyncSession, alert: Alert, caregiver_id
         "preview": f"{patient.name}: {'emergency escalation started' if alert.outcome == Outcome.emergency else 'may need assistance'} "
                    f"- {r.heart_rate} bpm, oxygen {r.oxygen}%",
         "readings": {"heart_rate": r.heart_rate, "oxygen": r.oxygen},
-        "symptoms": [{"question": q.question, "answer": q.answer, "key": q.key} for q in alert.questions if q.answer],
+        "symptoms": [{"question": q.question, "answer": q.answer, "key": q.key, "source": q.answer_source,
+                      "transcript": q.transcript} for q in alert.questions if q.answer],
         "uncertain": alert.uncertain,
         "why_alerted": alert.reason,
         "stop_reason": alert.stop_reason.value if alert.stop_reason else None,

@@ -286,3 +286,20 @@ async def test_real_sdk_http_errors_fall_back_cautiously():
         "type": "error", "error": {"type": "api_error", "message": "boom"}}))).next(facts())
     assert r.outcome == Outcome.notify_caregiver and r.uncertain and len(r.calls) == 2
     assert all("InternalServerError" in c["error"] for c in r.calls)
+
+
+async def test_server_fallback_can_be_turned_off_and_served_model_is_recorded():
+    import httpx2
+    seen = {}
+
+    def handler(request):
+        seen["headers"], seen["body"] = request.headers, json.loads(request.content)
+        msg = _api_message("ask_question", {"text": "Did you just climb stairs?",
+                                            "choices": [{"value": "yes", "label": "Yes"}, {"value": "no", "label": "No"}]})
+        msg["model"] = "claude-sonnet-5"  # as if a fallback model had answered
+        return httpx2.Response(200, json=msg)
+
+    s = get_settings().model_copy(update={"model_server_fallback": False})
+    r = await AnthropicModel(s, client=_sdk_client(handler), model="claude-sonnet-5-5").next(facts())
+    assert "fallbacks" not in seen["body"] and "anthropic-beta" not in seen["headers"]
+    assert r.calls[0]["served_model"] == "claude-sonnet-5" and r.calls[0]["model"] == "claude-sonnet-5-5"

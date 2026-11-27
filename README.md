@@ -71,6 +71,29 @@ emergencies ring and vibrate and cannot be put off.
 A caregiver with no open app stays **Not delivered**; the patient sees the status per caregiver, and the
 2-minute no-confirmation rule still escalates to the (simulated) call to 15.
 
+## Voice answers (phase 2)
+The patient can **speak or tap**; tapping always stays available.
+
+- **Speech in / out:** the browser's Web Speech API (free) behind two small interfaces (`SpeechIn`, `SpeechOut` in
+  `app/static/devices.js`, swap point `window.MAGANTY_SPEECH`). Languages: Darija `ar-MA` (falls back to `ar`),
+  French `fr-FR`, English `en-US`. Without browser support the app says so clearly and the patient taps.
+- **Same answer path:** the transcript is sent to the same endpoint as a tap (`POST /alerts/{id}/answer` with
+  `source: "voice"` and the recogniser's `confidence`). Server side (`orchestrator.resolve_answer`):
+  1. emergency words are checked first on the raw transcript (cannot breathe / cannot speak / needs help, in Darija
+     Arabic script and Arabizi, French, English) - even at low confidence;
+  2. confidence below `VOICE_MIN_CONFIDENCE` (0.5) = "not sure";
+  3. the transcript is mapped to the question's choices (`app/voice.py`: yes / no / not sure / fine / chest /
+     dizzy ...). No clear match, several matches, or a negated reassurance ("I'm not fine", "ماشي مزيان") =
+     "not sure". **A spoken answer never turns into reassurance by accident.**
+- **Shown before it is sent:** "I heard: ..." with Send / Try again and a 4-second auto-send window to correct it.
+- **The 15 s rule while speaking:** the countdown pauses only while the patient speaks *or checks the transcript*,
+  at most `SPEECH_PAUSE_MAX_SECONDS` (30 s) **per check-in in total**. The server sets the deadline itself
+  (`POST /alerts/{id}/speaking`); if the app never says "stopped", the no-answer rule still fires at the cap.
+- **Read aloud:** each question is read automatically (one sentence, 15 words or fewer); volume slider and mute.
+- **Privacy:** no audio is stored or sent to the server - only the transcript text (shown on screen, kept with the
+  answer for the caregiver and the audit).
+- **First-use tutorial** (NFR4, about 1 minute): colours, Stop, Yes/No, Cancel, voice. "❓ Tutorial" replays it.
+
 ## Database migrations
 Alembic (`app/migrations`) runs automatically at startup (`app/migrate.py`). A database created before
 migrations existed (tables but no `alembic_version`, e.g. the first Render deploy) is stamped as the baseline and
@@ -93,8 +116,47 @@ the offline mock.
 - **Prompt injection**: patient answers are sent as `patient_answer_untrusted`. Answers that try to instruct the
   system count as *unclear* in the guardrails, so they can never end in reassurance (tested with a fooled model).
 - **Audit log**: every call (request, reply, validity, error, latency, tokens) is stored in `model_calls`.
-- **Server-side refusal fallback** (Anthropic beta) is on for Sonnet; a refusal that survives it takes the
-  cautious fallback.
+- **Server-side refusal fallback** (Anthropic beta) is on for Sonnet - see the next section.
+
+### Refusal fallback: exactly what it does (and how to turn it off)
+Anthropic's safety classifiers can **decline** a request. A decline is not an error: the API answers HTTP 200
+with `stop_reason: "refusal"` (and a `stop_details.category`). With `MODEL_SERVER_FALLBACK=true` (default), the
+adapter calls the beta endpoint with the header `anthropic-beta: server-side-fallback-2026-07-01` and the parameter
+`fallbacks: "default"` (only for models that support it: `claude-sonnet-5-5`, Opus 5.x, Fable/Mythos 5.x - **never
+Haiku**, which has no server-side fallback). What that means:
+
+- **When it acts:** only when the request is *declined*. On a normal reply it does nothing.
+- **What it does:** Anthropic re-runs the **same request** on another model, inside the same API call, and returns
+  that model's reply. With `"default"`, Anthropic picks the fallback model by refusal category. For
+  `claude-sonnet-5-5` it retries `cyber` and `frontier_llm` declines on **Claude Sonnet 5**; it does **not** retry
+  `bio`, `reasoning_extraction` or `general_harms` declines (those come back as refusals).
+- **For Maganty:** Anthropic states that the biology safeguards leave everyday health questions unaffected, and our
+  requests have nothing to do with cyber security or building AI models. So in practice the fallback should almost
+  never act. When it does, the reply still goes through the same validation and guardrails.
+- **What you can see:** `model_calls.served_model` stores the model that actually answered (`response.model`).
+  If it differs from `model_calls.model`, a fallback happened.
+- **Cost / limits:** a fallback attempt is billed at the fallback model's rates and uses that model's rate limit;
+  whether a refusal before any output is billed depends on its category. If the fallback model is rate-limited,
+  the refusal is returned as-is.
+- **If the request is still refused** (no fallback for that category, or the fallback model also declines): our
+  adapter treats it like an invalid reply - one retry, then the **cautious fallback** (notify the caregiver,
+  marked uncertain). A refusal can never produce reassurance.
+
+**Turn it off:** set `MODEL_SERVER_FALLBACK=false` (env var or Render dashboard). The adapter then uses the
+plain `messages.create` endpoint with no beta header; a refusal goes straight to our retry + cautious fallback.
+Nothing else changes.
+
+### Native-speaker review of AI questions (before the full evaluation)
+```bash
+python scripts/sample_questions.py --provider mock      # free plumbing check
+python scripts/sample_questions.py                       # 30 questions x darija / fr / en
+python scripts/sample_questions.py --per-language 10 --model claude-haiku-5-5
+```
+Builds varied, reproducible contexts (`--seed`) per language and asks the real model for its next question through
+the same adapter and validation as the app. Writes `reports/questions-*.csv` (opens in Excel, Arabic included)
+and `.md`: context, earlier answers, question, choices, word count, validation result, served-by model, and empty
+reviewer columns (natural wording, clear for older adults, suggested rewrite, comment). Prints the number of API
+calls and asks before spending; a free preflight checks the key first.
 
 ### SRD evaluation (`scripts/eval_srd.py`)
 ```bash

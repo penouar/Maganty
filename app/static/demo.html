@@ -20,6 +20,8 @@
   <button type="button" id="bMsgs" aria-expanded="false" aria-controls="msgPanel"></button>
   <button type="button" id="bReset"></button>
   <button type="button" id="bSound" aria-pressed="true"></button>
+  <label class="vol"><span id="lVol" aria-hidden="true">🔉</span><input type="range" id="vol" min="0" max="1" step="0.1"></label>
+  <button type="button" id="bTut"></button>
   <a href="index.html" aria-label="Home">⌂</a>
 </div>
 <form id="readingPanel" class="panel" hidden novalidate>
@@ -46,6 +48,7 @@ function chrome(){
   langBar.querySelectorAll('button').forEach(b=>{ b.classList.toggle('on',b.dataset.l===UI.lang); b.setAttribute('aria-pressed',b.dataset.l===UI.lang); });
   bReading.textContent=tr('pReading'); bManual.textContent=tr('pManual'); bSkip.textContent=tr('pSkip'); bMsgs.textContent=tr('pMsgs');
   if(!armed) bReset.textContent=tr('pReset');
+  vol.value=UI.volume; vol.setAttribute('aria-label',tr('volume')); bTut.textContent=tr('tutBtn');
   bSound.textContent=UI.sound?'🔊':'🔇'; bSound.setAttribute('aria-pressed',UI.sound); bSound.setAttribute('aria-label',tr('sound'));
   lHr.textContent=tr('hr'); lOx.textContent=tr('ox'); bSend.textContent=tr('send'); lHint.textContent=tr('hint');
   const pn=(Patient.S&&Patient.S.patient_name)||'Aalia', cn=Caregiver.C.me||'Samira';
@@ -59,6 +62,8 @@ langBar.onclick=async e=>{
   setLang(l); rerender(); Patient.spoken='';
   try{ await api('/me/settings',{method:'PUT',body:{language:l}},PK); await Patient.poll(); }catch(err){ if(err.message!=='offline') toast(err.message,'error'); }
 };
+vol.oninput=()=>{ UI.volume=+vol.value; store('maganty_volume',String(UI.volume)); };
+bTut.onclick=()=>{ UI.tut=0; p._html=null; Patient.render(); };
 bSound.onclick=()=>{ UI.sound=!UI.sound; store('maganty_sound',UI.sound?'on':'off'); if(!UI.sound&&window.speechSynthesis) speechSynthesis.cancel(); Patient.spoken=''; rerender(); };
 
 /* ⌚ watch reading: you choose the values; abnormal starts the check-in */

@@ -292,7 +292,7 @@ class AnthropicModel:
             messages=[{"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
         )
         c = self.client.with_options(timeout=timeout) if hasattr(self.client, "with_options") else self.client
-        if self.model.startswith(_SERVER_FALLBACK_PREFIXES):
+        if self.settings.model_server_fallback and self.model.startswith(_SERVER_FALLBACK_PREFIXES):
             # Anthropic's server-side refusal fallback (beta); a refusal that survives it -> our cautious fallback
             return await c.beta.messages.create(betas=["server-side-fallback-2026-07-01"], fallbacks="default", **params)
         return await c.messages.create(**params)
@@ -320,7 +320,7 @@ class AnthropicModel:
             rec["latency_ms"] = int((time.perf_counter() - t0) * 1000)
             usage = getattr(resp, "usage", None)
             rec.update(input_tokens=getattr(usage, "input_tokens", None), output_tokens=getattr(usage, "output_tokens", None),
-                       stop_reason=getattr(resp, "stop_reason", None))
+                       stop_reason=getattr(resp, "stop_reason", None), served_model=getattr(resp, "model", None))
             facts.seconds_left -= max(1, rec["latency_ms"] // 1000)
             if rec["stop_reason"] == "refusal":
                 rec["error"] = "refusal"

@@ -117,3 +117,24 @@ body.devices{background:var(--d-bg);font-family:'Bricolage Grotesque','Noto Sans
 .rec{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .pending{font-size:12px;font-weight:700;color:#7a4a00;background:#fff3dc;border-radius:8px;padding:2px 8px;justify-self:start}
 @media (prefers-reduced-motion:reduce){.pop{animation:none}}
+
+/* ---- phase 2: voice + tutorial ---- */
+.dbtn.mic{background:#e8f0fc;color:#123a75;border:2px solid #b9cff0}
+.vbox{border:2px solid var(--ac);border-radius:18px;padding:12px;display:grid;gap:8px;text-align:center}
+.vlab{font-size:14px;font-weight:700;color:var(--d-mut);display:flex;gap:8px;align-items:center;justify-content:center}
+.vtext{font-size:18px;font-weight:600;min-height:24px;word-break:break-word}
+.vtext.big{font-size:22px}
+.rec{width:10px;height:10px;border-radius:50%;background:var(--d-bad);animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.25}}
+.vwarn{font-size:13px;color:#7a4a00;background:#fff3dc;border-radius:12px;padding:8px 10px;text-align:start}
+.tm.paused{color:var(--d-ok)}
+.tut .dots{display:flex;gap:6px;justify-content:center}
+.tut .dots i{width:8px;height:8px;border-radius:50%;background:var(--d-line)}
+.tut .dots i.on{background:#111827}
+.pbar input[type=range]{width:110px;accent-color:#111827}
+.pbar label.vol{display:inline-flex;align-items:center;gap:6px;font-size:14px;font-weight:600}
+@media (prefers-reduced-motion:reduce){.rec{animation:none}}
+.phone .mid{overflow-y:auto;overflow-x:hidden}
+.phone .bot{flex-shrink:0}
+.compact .row2{gap:6px}
+.compact .dbtn{min-height:38px;padding:6px 8px;font-size:14px;border-radius:12px}

@@ -10,7 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from .. import clock, i18n, notify
+from .. import clock, i18n, notify, voice
 from ..config import get_settings
 from ..models import (
     Action, ActionStatus, Alert, AlertState, ApprovalDecision, ApprovalMethod, CaregiverLink, CaregiverReply,
@@ -125,6 +125,7 @@ async def advance(session: AsyncSession, alert: Alert) -> None:
         alert.deadline_at = min(clock.now() + timedelta(seconds=s.answer_timeout_seconds),
                                 clock.aware(alert.time) + timedelta(seconds=s.max_check_in_seconds))
         alert.patient_message = None
+        alert.speaking_since, alert.paused_remaining_ms = None, None
         await session.flush()
         return
 
@@ -169,7 +170,7 @@ def _log_model_calls(session: AsyncSession, alert: Alert, step: int, reply) -> N
             response=json.dumps(c.get("response"), ensure_ascii=False, default=str) if c.get("response") is not None else None,
             kind=reply.kind if (last and c.get("valid")) else None, valid=bool(c.get("valid")), error=c.get("error"),
             latency_ms=c.get("latency_ms"), input_tokens=c.get("input_tokens"), output_tokens=c.get("output_tokens"),
-            stop_reason=c.get("stop_reason"), created_at=clock.now()))
+            stop_reason=c.get("stop_reason"), served_model=c.get("served_model"), created_at=clock.now()))
     alert.step_count += max(0, len(reply.calls) - 1)  # retries count towards the 20-step limit
 
 
@@ -181,13 +182,63 @@ def _pending(alert: Alert):
     return next((q for q in alert.questions if q.answer is None), None)
 
 
-async def submit_answer(session: AsyncSession, alert: Alert, qa_id: int, answer: str) -> Alert:
+def resolve_answer(raw: str, source: str, confidence: float | None, choices: list[dict]) -> str:
+    """What gets stored as the answer. Emergency words always win (checked on the raw text); a spoken answer that is
+    unclear (low confidence, no clear choice, a negated reassurance) becomes "not_sure" - never reassurance."""
+    raw = " ".join(raw.split())[:500]
+    if source == "tap" or guardrails.is_emergency_answer(raw):
+        return raw
+    if source == "voice" and confidence is not None and confidence < get_settings().voice_min_confidence:
+        return "not_sure"
+    mapped = voice.match_choice(raw, choices)
+    if mapped:
+        return mapped
+    return "not_sure" if source == "voice" else raw  # typed free text is kept for the model to read
+
+
+def _end_pause(alert: Alert, now) -> None:
+    """Stop a speaking pause: count the time used (capped) and restart the countdown where it was."""
+    if alert.speaking_since is None:
+        return
+    budget_ms = get_settings().speech_pause_max_seconds * 1000 - (alert.speech_pause_used_ms or 0)
+    used = int((now - clock.aware(alert.speaking_since)).total_seconds() * 1000)
+    alert.speech_pause_used_ms = (alert.speech_pause_used_ms or 0) + max(0, min(used, budget_ms))
+    if alert.state == AlertState.asking and alert.paused_remaining_ms is not None:
+        resume = alert.paused_remaining_ms - max(0, used - budget_ms)  # time spoken beyond the budget was not paused
+        alert.deadline_at = now + timedelta(milliseconds=max(0, resume))
+    alert.speaking_since, alert.paused_remaining_ms = None, None
+
+
+async def set_speaking(session: AsyncSession, alert: Alert, active: bool) -> Alert:
+    """Phase 2: the 15 s no-answer countdown pauses ONLY while the patient is speaking (incl. the short
+    tap-to-correct window), at most speech_pause_max_seconds per check-in. The deadline set here already includes
+    the whole remaining budget, so if the app never says "stopped", the countdown still fires at the cap."""
+    now = clock.now()
+    if alert.state != AlertState.asking or not _has_pending_question(alert):
+        raise ValueError("there is no question to answer")
+    if active and alert.speaking_since is None:
+        budget_ms = get_settings().speech_pause_max_seconds * 1000 - (alert.speech_pause_used_ms or 0)
+        if budget_ms > 0 and alert.deadline_at is not None:
+            remaining = max(0, int((clock.aware(alert.deadline_at) - now).total_seconds() * 1000))
+            alert.speaking_since, alert.paused_remaining_ms = now, remaining
+            alert.deadline_at = now + timedelta(milliseconds=remaining + budget_ms)
+    elif not active:
+        _end_pause(alert, now)
+    await session.commit()
+    return alert
+
+
+async def submit_answer(session: AsyncSession, alert: Alert, qa_id: int, answer: str,
+                        source: str = "tap", confidence: float | None = None) -> Alert:
     if alert.state != AlertState.asking:
         raise ValueError("this check-in is not waiting for an answer")
     qa = _pending(alert)
     if qa is None or qa.qa_id != qa_id:
         raise ValueError("that question is not the current one")
-    qa.answer = answer.strip()[:500]
+    _end_pause(alert, clock.now())
+    qa.answer = resolve_answer(answer, source, confidence, json.loads(qa.choices or "[]"))
+    qa.answer_source, qa.confidence = source, confidence
+    qa.transcript = " ".join(answer.split())[:500] if source == "voice" else None
     qa.answered_at = clock.now()
     lang = await _lang(session, alert.user_id)
     # FR2: "I cannot breathe / need help" stops the questions immediately -> emergency
