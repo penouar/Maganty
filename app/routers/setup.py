@@ -8,13 +8,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..db import get_session
 from ..models import CaregiverLink, MedicalPlan, MonitoringPause, PatientSetting, Role, User
 from ..schemas import CaregiverIn, MonitoringIn, PlanItemIn, SettingsIn
-from ..security import current_patient, hash_password
+from ..security import current_patient, real_now
 
 router = APIRouter(prefix="/me", tags=["patient setup"])
 
 
 def _settings_out(s: PatientSetting):
     return {"call_consent": s.call_consent, "consent_date": s.consent_date, "language": s.language,
+            "consent_answered": s.consent_answered_at is not None,
             "share_location": s.share_location, "share_medical_context": s.share_medical_context,
             "emergency_number": s.emergency_number}
 
@@ -29,10 +30,34 @@ async def put_settings(body: SettingsIn, u: User = Depends(current_patient), ses
     s = await session.get(PatientSetting, u.user_id)
     for k, v in body.model_dump(exclude_none=True).items():
         setattr(s, k, v)
-    if body.call_consent:
-        s.consent_date = date.today()
+    if body.call_consent is not None:  # yes OR no is an answer; consent_date only while consent is given
+        s.consent_answered_at = real_now()
+        s.consent_date = date.today() if body.call_consent else None
+    if body.language:
+        u.language = body.language
     await session.commit()
     return _settings_out(s)
+
+
+@router.get("/onboarding")
+async def onboarding_status(u: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
+    s = await session.get(PatientSetting, u.user_id)
+    n_cg = len((await session.execute(select(CaregiverLink).where(CaregiverLink.patient_id == u.user_id))).scalars().all())
+    n_plan = len((await session.execute(select(MedicalPlan).where(MedicalPlan.user_id == u.user_id))).scalars().all())
+    return {"onboarded": u.onboarded_at is not None, "consent_answered": s.consent_answered_at is not None,
+            "call_consent": s.call_consent, "caregivers": n_cg, "plan_items": n_plan, "language": s.language}
+
+
+@router.post("/onboarding/complete")
+async def onboarding_complete(u: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
+    """The safety step cannot be skipped: the emergency-call question must have been answered (yes or no)."""
+    s = await session.get(PatientSetting, u.user_id)
+    if s.consent_answered_at is None:
+        raise HTTPException(409, "Answer the emergency-call question first")
+    if u.onboarded_at is None:
+        u.onboarded_at = real_now()
+    await session.commit()
+    return {"onboarded": True}
 
 
 @router.get("/caregivers")

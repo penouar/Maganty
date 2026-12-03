@@ -6,8 +6,8 @@ const STEPS: [string, Key, Key][] = [
   ["🟢 🟠 🔴", "tut1", "tut1s"], ["✋", "tut2", "tut2s"], ["👍 👎", "tut3", "tut3s"], ["⏱️", "tut4", "tut4s"], ["🎤", "tut5", "tut5s"],
 ];
 
-/** First-use tour (NFR4: under 2 minutes - five short screens). */
-export function Tutorial({ onClose }: { onClose: () => void }) {
+/** First-use tour (NFR4: under 2 minutes - five short screens). `required`: part of onboarding, no Skip. */
+export function Tutorial({ onClose, required = false }: { onClose: () => void; required?: boolean }) {
   const { t } = useI18n();
   const [i, setI] = useState(0);
   const btn = useRef<HTMLButtonElement>(null);
@@ -26,7 +26,7 @@ export function Tutorial({ onClose }: { onClose: () => void }) {
         <button ref={btn} type="button" className="btn big primary" onClick={() => (last ? done() : setI(i + 1))}>
           {last ? t("startUsing") : t("next")}
         </button>
-        {!last && <button type="button" className="btn ghost" onClick={done}>{t("skip")}</button>}
+        {!last && !required && <button type="button" className="btn ghost" onClick={done}>{t("skip")}</button>}
       </div>
     </div>
   );

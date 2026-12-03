@@ -89,19 +89,20 @@ async def test_details_show_guidance_pending_clinical_review(api):
 
 
 async def test_live_push_only_after_commit(api):
-    q = realtime.subscribe(2)  # Samira (seeded second)
+    sid = (await api.http.get("/auth/me", headers=api.samira)).json()["user_id"]
+    q = realtime.subscribe(sid)
     try:
         await _waiting(api)
         msg = q.get_nowait()
         assert msg.startswith("event: notification") and '"caregiver_alert"' in msg
         # a rolled-back transaction publishes nothing
         async with get_sessionmaker()() as s:
-            realtime.queue_after_commit(s, 2, "notification", {"x": 1})
+            realtime.queue_after_commit(s, sid, "notification", {"x": 1})
             await s.rollback()
         assert q.empty()
     finally:
-        realtime.unsubscribe(2, q)
-    assert not realtime.is_connected(2)
+        realtime.unsubscribe(sid, q)
+    assert not realtime.is_connected(sid)
 
 
 async def test_stream_requires_a_short_lived_stream_ticket(api):

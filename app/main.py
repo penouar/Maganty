@@ -50,7 +50,9 @@ async def lifespan(app: FastAPI):
     async with get_sessionmaker()() as session:  # restore the demo clock (lost on restart / Render sleep)
         for col in (Reading.time, Alert.time, Alert.closed_at):
             clock.not_before((await session.execute(select(func.max(col)))).scalar())
-    if get_settings().seed_demo_data:
+    if get_settings().seed_demo_data and not get_settings().demo_enabled:
+        log.warning("SEED_DEMO_DATA is ignored in production mode (demo accounts have a published password)")
+    if get_settings().demo_enabled:
         async with get_sessionmaker()() as session:
             await seed_demo(session)
     task = asyncio.create_task(scheduler_loop())
@@ -79,7 +81,8 @@ async def public_config():
     """What the app needs to know before sign-in (no secrets)."""
     s = get_settings()
     return {"app_env": s.app_env, "dev_tools": s.dev_tools_enabled, "languages": list(LANGS),
-            "model_provider": s.model_provider, "demo_accounts": bool(s.seed_demo_data and s.app_env != "production")}
+            "model_provider": s.model_provider, "demo_accounts": s.demo_enabled,
+            "password_min": 10, "show_reset_link": s.show_reset_link}
 
 
 app.include_router(api)

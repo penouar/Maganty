@@ -12,16 +12,51 @@ class _Email(BaseModel):
         return v.strip().lower() if isinstance(v, str) else v
 
 
+LANG_PATTERN = "^(darija|ar|fr|en)$"
+PHONE_PATTERN = r"^\+?[0-9][0-9 ().-]{5,30}$"
+
+
+def _password_ok(v: str) -> str:
+    from .security import password_problem
+    problem = password_problem(v)
+    if problem:
+        raise ValueError(problem)
+    return v
+
+
 class LoginIn(_Email):
     email: EmailStr
-    password: str
+    password: str = Field(max_length=200)
 
 
 class RegisterIn(_Email):
+    role: Literal["patient", "caregiver", "doctor"] = "patient"
     name: str = Field(min_length=1, max_length=120)
     email: EmailStr
-    password: str = Field(min_length=6)
-    phone: str = Field(min_length=3, max_length=32)
+    password: str
+    phone: str = Field(pattern=PHONE_PATTERN)
+    language: str = Field(default="darija", pattern=LANG_PATTERN)
+    accept_terms: bool = False  # terms + privacy notice + "prototype, not a medical device"
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        v = " ".join(v.split())
+        if not v:
+            raise ValueError("Name is required")
+        return v
+
+    @field_validator("password")
+    @classmethod
+    def _pw(cls, v: str) -> str:
+        return _password_ok(v)
+
+    @field_validator("accept_terms")
+    @classmethod
+    def _terms(cls, v: bool) -> bool:
+        if not v:
+            raise ValueError("You must accept the terms and the privacy notice")
+        return v
 
 
 class TokenOut(BaseModel):
@@ -30,11 +65,61 @@ class TokenOut(BaseModel):
     role: str
     user_id: int
     name: str
+    language: str = "darija"
+    onboarded: bool = True
+
+
+class DemoLoginIn(_Email):
+    email: EmailStr
+
+
+class ForgotIn(_Email):
+    email: EmailStr
+
+
+class ResetIn(BaseModel):
+    token: str = Field(min_length=10, max_length=200)
+    new_password: str
+
+    @field_validator("new_password")
+    @classmethod
+    def _pw(cls, v: str) -> str:
+        return _password_ok(v)
+
+
+class ChangePasswordIn(BaseModel):
+    current_password: str = Field(max_length=200)
+    new_password: str
+
+    @field_validator("new_password")
+    @classmethod
+    def _pw(cls, v: str) -> str:
+        return _password_ok(v)
+
+
+class DeleteAccountIn(BaseModel):
+    password: str = Field(max_length=200)
+
+
+class ProfileIn(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    phone: str | None = Field(default=None, pattern=PHONE_PATTERN)
+    language: str | None = Field(default=None, pattern=LANG_PATTERN)
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str | None) -> str | None:
+        if v is None:
+            return v
+        v = " ".join(v.split())
+        if not v:
+            raise ValueError("Name is required")
+        return v
 
 
 class SettingsIn(BaseModel):
     call_consent: bool | None = None
-    language: str | None = Field(default=None, pattern="^(darija|ar|fr|en)$")
+    language: str | None = Field(default=None, pattern=LANG_PATTERN)
     share_location: bool | None = None
     share_medical_context: bool | None = None
     emergency_number: str | None = Field(default=None, max_length=32)

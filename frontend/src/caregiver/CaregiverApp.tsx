@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useI18n, type Key } from "../i18n";
 import { api } from "../lib/api";
 import { useCountdown, usePoll } from "../lib/hooks";
@@ -6,6 +6,8 @@ import { loadJSON, save } from "../lib/storage";
 import { useSession } from "../lib/session";
 import { LangSelect, StatusCircle, timeAgo } from "../components/ui";
 import type { CaregiverAlert, CaregiverPatient, Notification } from "../lib/types";
+
+const Account = lazy(() => import("../pages/Account"));
 
 // ------------------------------------------------------------------ text helpers
 function noteText(n: Notification, t: (k: Key, v?: Record<string, string | number>) => string): [string, string] {
@@ -58,7 +60,7 @@ export default function CaregiverApp() {
   const [patients, setPatients] = useState<CaregiverPatient[] | null>(null);
   const [openId, setOpenIdState] = useState<number | null>(() => loadJSON<number | null>("maganty_c_open", null));
   const [detail, setDetail] = useState<CaregiverAlert | null>(null);
-  const [view, setView] = useState<"home" | "list">("home");
+  const [view, setView] = useState<"home" | "list" | "account">("home");
   const [live, setLive] = useState<boolean | null>(null);
   const [laterIds, setLaterIds] = useState<Set<number>>(() => new Set(loadJSON<number[]>("maganty_later", [])));
   const [busy, setBusy] = useState(false);
@@ -138,18 +140,25 @@ export default function CaregiverApp() {
         <div className="actions">
           <button type="button" className="btn icon bell" aria-label={`${t("notesT")}${unread ? ` (${unread})` : ""}`} aria-expanded={view === "list"}
             onClick={() => setView(view === "list" ? "home" : "list")}>🔔{unread ? <span className="n">{unread}</span> : null}</button>
+          <button type="button" className="btn icon" aria-label={t("account")} title={t("account")} aria-expanded={view === "account"}
+            onClick={() => setView(view === "account" ? "home" : "account")}>⚙</button>
           <LangSelect />
         </div>
       </header>
       <main className="main">
-        {view === "list" ? (
+        {view === "account" ? (
+          <>
+            <button type="button" className="btn ghost" style={{ justifySelf: "start" }} onClick={() => setView("home")}>{t("back")}</button>
+            <Suspense fallback={<p className="status-sub" role="status">{t("loading")}</p>}><Account /></Suspense>
+          </>
+        ) : view === "list" ? (
           <NoteList notes={notes} t={t} lang={lang} onOpen={open} onBack={() => setView("home")} />
         ) : detail ? (
           <AlertDetail d={detail} busy={busy} onConfirm={confirm} onClose={() => setOpenId(null)} />
         ) : (
           <PatientsHome patients={patients} />
         )}
-        <button type="button" className="btn ghost" onClick={logout}>{t("signOut")}</button>
+        {view !== "account" && <button type="button" className="btn ghost" onClick={() => logout()}>{t("signOut")}</button>}
       </main>
       {popup && <PopUp n={popup} t={t} onOpen={() => open(popup.alert_id)} onLater={() => later(popup)} />}
     </div>

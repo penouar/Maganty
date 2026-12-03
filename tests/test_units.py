@@ -99,9 +99,12 @@ async def test_scheduler_keeps_going_when_one_alert_breaks(api, monkeypatch):
 
 
 async def test_emails_are_case_insensitive(api):
-    r = await api.http.post("/auth/login", json={"email": "  AALIA@Maganty.Demo ", "password": "demo1234"})
+    from app.seed import DEMO_PASSWORD
+    r = await api.http.post("/auth/login", json={"email": "  AALIA@Maganty.Demo ", "password": DEMO_PASSWORD})
     assert r.status_code == 200
-    r = await api.http.post("/auth/register", json={"name": "X", "email": "Aalia@maganty.demo", "password": "secret12", "phone": "+2126"})
+    body = {"name": "X", "password": "long-enough-1", "phone": "+212600", "accept_terms": True}
+    assert (await api.http.post("/auth/register", json={**body, "email": "Case@Example.com"})).status_code == 201
+    r = await api.http.post("/auth/register", json={**body, "email": "  case@example.COM"})
     assert r.status_code == 409
 
 

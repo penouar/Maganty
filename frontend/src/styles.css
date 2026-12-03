@@ -174,3 +174,42 @@ input[type=range] { width: 100%; height: 40px; accent-color: var(--accent); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ------------------------------------------------------------ accounts (phase B) */
+.auth { gap: 16px; }
+.auth .card, form.card { gap: 16px; padding: 20px; }
+.hint { font-size: var(--fs-small); color: var(--muted); }
+.lead { font-size: var(--fs-body); color: var(--ink-2); }
+.link { color: var(--accent); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; display: inline-flex; align-items: center;
+  min-height: 48px; justify-self: center; }
+.center-text { text-align: center; font-size: var(--fs-small); }
+.rules { font-size: var(--fs-small); color: var(--muted); }
+.rules ul { list-style: none; padding: 0; margin: 4px 0 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.rules li.ok { color: var(--green); font-weight: 700; }
+.check { display: flex; align-items: flex-start; gap: 12px; min-height: 48px; font-size: var(--fs-small); cursor: pointer; }
+.check input { width: 28px; height: 28px; flex: 0 0 28px; accent-color: var(--accent); margin: 0; }
+.roles { border: 0; padding: 0; margin: 0; display: grid; gap: 10px; }
+.roles legend { font-weight: 700; font-size: var(--fs-small); margin-bottom: 8px; }
+.role { display: flex; align-items: center; gap: 14px; border: 2px solid var(--line); border-radius: 16px; padding: 12px 14px; cursor: pointer; min-height: var(--tap); }
+.role.on { border-color: var(--accent); background: var(--accent-soft); }
+.role input { width: 24px; height: 24px; accent-color: var(--accent); margin: 0; flex: 0 0 24px; }
+.role:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+.demo-list { display: grid; gap: 10px; }
+.btn.demo { justify-content: flex-start; text-align: start; padding: 10px 14px; white-space: normal; }
+.demo-ico { font-size: 1.6rem; flex: 0 0 auto; }
+.demo-txt { display: grid; gap: 2px; font-weight: 400; font-size: var(--fs-small); }
+.demo-txt b { font-size: var(--fs-body); }
+.danger-zone { border-color: var(--red-soft); }
+.warnings { display: grid; gap: 10px; }
+.warnings .link { min-height: 0; display: inline; }
+
+/* onboarding */
+.onboarding { display: grid; gap: 16px; }
+.ob-step { margin: 0; text-align: center; }
+.onboarding > .status-title { text-align: center; }
+.onboarding > .lead { text-align: center; }
+.ob-nav { display: flex; gap: 12px; justify-content: space-between; flex-wrap: wrap; margin-top: 8px; }
+.ob-nav .btn { flex: 1 1 140px; }
+.row-between { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: default; }
+.perm h2 { display: flex; gap: 10px; align-items: center; }
+.btn:disabled { opacity: .5; cursor: not-allowed; }

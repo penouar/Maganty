@@ -1,4 +1,9 @@
-"""Demo data: Aalia (patient) with two caregivers, a medical plan, and call consent."""
+"""Demo data (only when SEED_DEMO_DATA=true and never in production mode).
+
+Aalia: patient, emergency call ON, two caregivers (Samira, Samir), a medical plan, a week of normal readings.
+Youssef: patient, emergency call OFF (shows the "no call" warning and behaviour), one caregiver (Samira).
+Samira, Samir: caregivers. Dr. Karim: doctor (doctor tools come with caregiver/doctor linking).
+Phase E adds more patient profiles."""
 from datetime import date, timedelta
 
 from sqlalchemy import delete, select
@@ -7,36 +12,62 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from . import clock
 from .models import (
     Action, Alert, Approval, CaregiverLink, CaregiverReply, ItemType, MedicalPlan, ModelCall, MonitoringPause, Notification,
-    PatientSetting,
-    QuestionAnswer, Reading, Role, User,
+    PatientSetting, QuestionAnswer, Reading, Role, User,
 )
 from .providers import SimulatedProvider
-from .security import hash_password
+from .security import hash_password, real_now
 
-DEMO_PASSWORD = "demo1234"
+DEMO_DOMAIN = "@maganty.demo"
+DEMO_PASSWORD = "maganty-demo-1"  # demo accounts only; the login page uses one-tap buttons instead
+
+# email, name, role, phone, language, "about" key (translated by the app)
+DEMO_ACCOUNTS = [
+    ("aalia@maganty.demo", "Aalia", Role.patient, "+212600000001", "darija", "aalia"),
+    ("youssef@maganty.demo", "Youssef", Role.patient, "+212600000004", "fr", "youssef"),
+    ("samira@maganty.demo", "Samira", Role.caregiver, "+212600000002", "darija", "samira"),
+    ("samir@maganty.demo", "Samir", Role.caregiver, "+212600000003", "fr", "samir"),
+    ("karim@maganty.demo", "Dr. Karim", Role.doctor, "+212600000005", "fr", "karim"),
+]
+
+
+def is_demo_email(email: str | None) -> bool:
+    return bool(email) and email.endswith(DEMO_DOMAIN)
+
+
+async def _demo_users(session: AsyncSession) -> dict[str, User]:
+    emails = [a[0] for a in DEMO_ACCOUNTS]
+    return {u.email: u for u in (await session.execute(select(User).where(User.email.in_(emails)))).scalars()}
 
 
 async def seed_demo(session: AsyncSession) -> None:
-    if (await session.execute(select(User).where(User.email == "aalia@maganty.demo"))).scalar_one_or_none():
+    """Create whichever demo account is missing (and its setup). Existing accounts are left as they are."""
+    users = await _demo_users(session)
+    created = []
+    for email, name, role, phone, lang, _ in DEMO_ACCOUNTS:
+        if email not in users:
+            u = User(name=name, role=role, phone=phone, email=email, language=lang, password_hash=hash_password(DEMO_PASSWORD),
+                     terms_accepted_at=real_now(), onboarded_at=real_now())
+            session.add(u)
+            users[email] = u
+            created.append(email)
+    if not created:
         return
-    aalia = User(name="Aalia", role=Role.patient, phone="+212600000001", email="aalia@maganty.demo",
-                 password_hash=hash_password(DEMO_PASSWORD))
-    samira = User(name="Samira", role=Role.caregiver, phone="+212600000002", email="samira@maganty.demo",
-                  password_hash=hash_password(DEMO_PASSWORD))
-    samir = User(name="Samir", role=Role.caregiver, phone="+212600000003", email="samir@maganty.demo",
-                 password_hash=hash_password(DEMO_PASSWORD))
-    session.add_all([aalia, samira, samir])
     await session.flush()
-    _add_demo_setup(session, aalia, samira, samir)
+    if "aalia@maganty.demo" in created:
+        _setup_aalia(session, users)
+    if "youssef@maganty.demo" in created:
+        _setup_youssef(session, users)
     await session.commit()
 
 
-def _add_demo_setup(session: AsyncSession, aalia: User, samira: User, samir: User) -> None:
-    """Everything the demo needs besides the accounts: consent + settings, caregivers, medical plan, a normal reading."""
-    session.add(PatientSetting(patient_id=aalia.user_id, call_consent=True, consent_date=date.today(), language="darija",
+def _setup_aalia(session: AsyncSession, u: dict[str, User]) -> None:
+    """Everything the demo needs besides the account: consent + settings, caregivers, medical plan, normal readings."""
+    aalia = u["aalia@maganty.demo"]
+    session.add(PatientSetting(patient_id=aalia.user_id, call_consent=True, consent_date=date.today(),
+                               consent_answered_at=real_now(), language="darija",
                                share_location=True, share_medical_context=True, emergency_number="15"))
-    session.add_all([CaregiverLink(patient_id=aalia.user_id, caregiver_id=samira.user_id),
-                     CaregiverLink(patient_id=aalia.user_id, caregiver_id=samir.user_id),
+    session.add_all([CaregiverLink(patient_id=aalia.user_id, caregiver_id=u["samira@maganty.demo"].user_id),
+                     CaregiverLink(patient_id=aalia.user_id, caregiver_id=u["samir@maganty.demo"].user_id),
                      MedicalPlan(user_id=aalia.user_id, item_type=ItemType.medicine, item="Bisoprolol 5 mg (morning)"),
                      MedicalPlan(user_id=aalia.user_id, item_type=ItemType.restriction, item="Avoid heavy exercise"),
                      Reading(user_id=aalia.user_id, heart_rate=72, oxygen=97, latitude=33.5731, longitude=-7.5898,
@@ -48,30 +79,32 @@ def _add_demo_setup(session: AsyncSession, aalia: User, samira: User, samir: Use
                                 time=clock.now() - timedelta(days=day, hours=hour)))
 
 
+def _setup_youssef(session: AsyncSession, u: dict[str, User]) -> None:
+    """Emergency call NOT allowed: emergencies alert his caregiver in the app only."""
+    y = u["youssef@maganty.demo"]
+    session.add(PatientSetting(patient_id=y.user_id, call_consent=False, consent_date=None, consent_answered_at=real_now(),
+                               language="fr", share_location=False, share_medical_context=True, emergency_number="15"))
+    session.add_all([CaregiverLink(patient_id=y.user_id, caregiver_id=u["samira@maganty.demo"].user_id),
+                     MedicalPlan(user_id=y.user_id, item_type=ItemType.medicine, item="Amlodipine 5 mg (evening)"),
+                     Reading(user_id=y.user_id, heart_rate=66, oxygen=98, time=clock.now() - timedelta(hours=2))])
+
+
 async def reset_demo(session: AsyncSession) -> None:
-    """Fresh demo: delete every alert, reading and message; restore the demo patient's setup.
-    Accounts (patients, caregivers) are kept."""
+    """Fresh demo: delete every alert, reading and message; restore the demo patients' setup.
+    Accounts (patients, caregivers, doctors) are kept."""
     for model in (ModelCall, Notification, CaregiverReply, Approval, Action, QuestionAnswer, Alert, Reading, MonitoringPause):
         await session.execute(delete(model))
     clock.reset()
     SimulatedProvider.reset()
-    demo = {u.email: u for u in (await session.execute(select(User).where(User.email.in_(
-        ["aalia@maganty.demo", "samira@maganty.demo", "samir@maganty.demo"])))).scalars()}
-    if len(demo) < 3:  # a demo account is missing: recreate the demo data from scratch
-        await session.commit()
-        if "aalia@maganty.demo" not in demo:
-            await seed_demo(session)
-            return
-    aalia = demo["aalia@maganty.demo"]
-    for model, col in ((CaregiverLink, CaregiverLink.patient_id), (MedicalPlan, MedicalPlan.user_id),
-                       (PatientSetting, PatientSetting.patient_id)):
-        await session.execute(delete(model).where(col == aalia.user_id))
-    for email, name, phone in (("samira@maganty.demo", "Samira", "+212600000002"),
-                               ("samir@maganty.demo", "Samir", "+212600000003")):
-        if email not in demo:
-            demo[email] = User(name=name, role=Role.caregiver, phone=phone, email=email,
-                               password_hash=hash_password(DEMO_PASSWORD))
-            session.add(demo[email])
+    await session.commit()
+    await seed_demo(session)  # recreate any missing demo account
+    users = await _demo_users(session)
+    patients = [users[e] for e in ("aalia@maganty.demo", "youssef@maganty.demo") if e in users]
+    for p in patients:
+        for model, col in ((CaregiverLink, CaregiverLink.patient_id), (MedicalPlan, MedicalPlan.user_id),
+                           (PatientSetting, PatientSetting.patient_id)):
+            await session.execute(delete(model).where(col == p.user_id))
     await session.flush()
-    _add_demo_setup(session, aalia, demo["samira@maganty.demo"], demo["samir@maganty.demo"])
+    _setup_aalia(session, users)
+    _setup_youssef(session, users)
     await session.commit()

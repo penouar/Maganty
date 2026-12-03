@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useEffect, useRef } from "react";
 import { useI18n } from "../i18n";
 import { useCountdown } from "../lib/hooks";
@@ -35,6 +36,7 @@ export function Home({ S }: { S: PatientState }) {
         label={S.paused ? t("pausedT") : unusual ? t("unusual") : t("idle")}
         sub={S.paused ? t("pausedS") : unusual ? t("unusualS") : S.latest_reading ? t("idleS") : t("noReading")} />
       <Vitals S={S} />
+      <Warnings S={S} />
       <div className="foot">
         {S.paused
           ? <button type="button" className="btn big primary" disabled={busy} onClick={() => act("pause", "false")}>{t("resume")}</button>
@@ -43,6 +45,22 @@ export function Home({ S }: { S: PatientState }) {
         {!S.paused && <button type="button" className="btn ghost" disabled={busy} onClick={() => act("pause", "true")}>{t("pause")}</button>}
       </div>
     </>
+  );
+}
+
+/** Visible, persistent safety warnings on the home screen (PRD: the patient must know what will NOT happen). */
+function Warnings({ S }: { S: PatientState }) {
+  const { t } = useI18n();
+  if (S.call_consent && S.caregivers.length) return null;
+  return (
+    <div className="warnings">
+      {!S.call_consent && (
+        <p className="notice" role="note"><span aria-hidden="true">⚠ </span>{t("warnNoCall")} <Link className="link" to="/patient/settings#consent">{t("change")}</Link></p>
+      )}
+      {!S.caregivers.length && (
+        <p className="notice" role="note"><span aria-hidden="true">⚠ </span>{t("warnNoCg")} <Link className="link" to="/patient/settings">{t("change")}</Link></p>
+      )}
+    </div>
   );
 }
 
@@ -143,11 +161,12 @@ export function Emergency({ a }: { a: PatientAlert }) {
       </main>
     );
   }
+  const willCall = a.actions.some((x) => x.tool === "place_call");  // no call consent: only the caregivers are alerted
   return (
     <main className="emergency" role="alert">
-      <h1>{t("emg")}</h1>
+      <h1>{willCall ? t("emg") : t("emgNoCall")}</h1>
       <div className="count" aria-live="assertive">{cd ? cd.left : ""}</div>
-      <p>{t("emgS")}</p>
+      <p>{willCall ? t("emgS") : t("emgNoCallS")}</p>
       <button ref={stopBtn} type="button" className="btn" disabled={busy} onClick={() => act("cancel")}>{t("stop")}</button>
     </main>
   );

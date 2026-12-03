@@ -330,11 +330,13 @@ async def _begin_emergency(session: AsyncSession, alert: Alert, lang: str, *, un
     setting = await session.get(PatientSetting, alert.user_id)
     has_caregivers = bool((await session.execute(
         select(CaregiverLink).where(CaregiverLink.patient_id == alert.user_id).limit(1))).scalar_one_or_none())
+    consent = bool(setting and setting.call_consent)
     wants: list[Tool] = []
-    if setting and setting.call_consent:
+    if consent:
         wants.append(Tool.place_call)
-    # in an escalation the caregivers were already alerted - do not alert them twice
-    if has_caregivers and not escalated:
+    # In an escalation the caregivers were already alerted and the call is the next step - do not alert them twice.
+    # Without call consent there is no call: the only escalation left is an EMERGENCY-priority alert to the caregivers.
+    if has_caregivers and (not escalated or not consent):
         wants.append(Tool.send_caregiver_alert)
     alert.outcome = Outcome.emergency
     alert.escalated = alert.escalated or escalated
@@ -378,6 +380,8 @@ async def answer_caregiver_approval(session: AsyncSession, alert: Alert, yes: bo
 async def _send_alert_action(session, alert: Alert, action: Action, lang: str, *, emergency: bool):
     s = get_settings()
     sent = await tools.send_caregiver_alert(session, alert, action, emergency=emergency)
+    if emergency:
+        return sent
     if not emergency:
         if sent == 0:  # nobody could be notified -> cannot wait for a confirmation, escalate
             alert.reason = (alert.reason or "") + " Notification could not be sent."
@@ -406,12 +410,13 @@ async def _run_emergency_actions(session: AsyncSession, alert: Alert, lang: str)
     s = get_settings()
     for act in _pending_actions(alert):
         await gate.record(session, act, ApprovalMethod.setup_consent_cancel_window, ApprovalDecision.yes)
+    notified = 0
     for act in alert.actions:
         if act.tool == Tool.send_caregiver_alert and act.status == ActionStatus.pending and act.approval is not None:
-            await _send_alert_action(session, alert, act, lang, emergency=True)
+            notified += await _send_alert_action(session, alert, act, lang, emergency=True) or 0
     call = next((a for a in alert.actions if a.tool == Tool.place_call and a.status == ActionStatus.pending), None)
-    if call is None:
-        alert.patient_message = i18n.t("waiting_caregiver", lang)
+    if call is None:  # no call consent: the caregivers' in-app alert is all there is - say so plainly
+        alert.patient_message = i18n.t("emergency_no_call" if notified else "no_one_reached", lang)
         _close(alert)
         return
     alert.state = AlertState.calling

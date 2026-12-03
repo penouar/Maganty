@@ -181,7 +181,6 @@ export const STRINGS = {
   "alertsT": "Alerts",
   "devTools": "Developer tools",
   "loading": "Loading…",
-  "notForRole": "This account type has no screen yet.",
   "sending": "Sending…"
  },
  "fr": {
@@ -364,7 +363,6 @@ export const STRINGS = {
   "alertsT": "Alertes",
   "devTools": "Outils développeur",
   "loading": "Chargement…",
-  "notForRole": "Ce type de compte n'a pas encore d'écran.",
   "sending": "Envoi…"
  },
  "darija": {
@@ -547,7 +545,6 @@ export const STRINGS = {
   "alertsT": "التنبيهات",
   "devTools": "أدوات المطور",
   "loading": "كيتشارجا…",
-  "notForRole": "هاد النوع ديال الحساب ما عندو حتى شاشة دابا.",
   "sending": "كيتصيفط…"
  },
  "ar": {
@@ -730,7 +727,6 @@ export const STRINGS = {
   "alertsT": "التنبيهات",
   "devTools": "أدوات المطوّر",
   "loading": "جارٍ التحميل…",
-  "notForRole": "لا توجد شاشة لهذا النوع من الحسابات بعد.",
   "sending": "جارٍ الإرسال…"
  }
 } as const;

@@ -2,35 +2,41 @@ import { lazy, Suspense, type ReactElement } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { I18nProvider, useI18n } from "./i18n";
 import { SessionProvider, useSession } from "./lib/session";
+import type { Role } from "./lib/api";
 import { OfflineBanner, ToastProvider } from "./components/ui";
 import Login from "./pages/Login";
 
 const PatientApp = lazy(() => import("./patient/PatientApp"));
 const CaregiverApp = lazy(() => import("./caregiver/CaregiverApp"));
+const DoctorApp = lazy(() => import("./doctor/DoctorApp"));
 const DevPage = lazy(() => import("./pages/DevPage"));
+const Register = lazy(() => import("./pages/AuthPages").then((m) => ({ default: m.Register })));
+const ForgotPassword = lazy(() => import("./pages/AuthPages").then((m) => ({ default: m.ForgotPassword })));
+const ResetPassword = lazy(() => import("./pages/AuthPages").then((m) => ({ default: m.ResetPassword })));
+
+const HOME: Record<Role, string> = { patient: "/patient", caregiver: "/caregiver", doctor: "/doctor" };
 
 function Loading() {
   const { t } = useI18n();
   return <main className="main center"><p className="status-sub" role="status" style={{ margin: "0 auto" }}>{t("loading")}</p></main>;
 }
 
-function NoScreen() {
-  const { t } = useI18n();
-  const { logout } = useSession();
-  return <main className="main center"><p className="notice">{t("notForRole")}</p><button className="btn" onClick={logout}>{t("signOut")}</button></main>;
-}
-
 function Routed() {
   const { session } = useSession();
-  const home = !session ? "/login" : session.role === "patient" ? "/patient" : session.role === "caregiver" ? "/caregiver" : "/other";
-  const only = (role: string, el: ReactElement) => (!session ? <Navigate to="/login" replace /> : session.role === role ? el : <Navigate to={home} replace />);
+  const home = !session ? "/login" : HOME[session.role] ?? "/login";
+  const only = (role: Role, el: ReactElement) => (!session ? <Navigate to="/login" replace /> : session.role === role ? el : <Navigate to={home} replace />);
+  const signedOut = (el: ReactElement) => (session ? <Navigate to={home} replace /> : el);
   return (
     <Suspense fallback={<Loading />}>
       <Routes>
-        <Route path="/login" element={session ? <Navigate to={home} replace /> : <Login />} />
+        <Route path="/login" element={signedOut(<Login />)} />
+        <Route path="/register" element={signedOut(<Register />)} />
+        <Route path="/forgot-password" element={signedOut(<ForgotPassword />)} />
+        {/* a reset link works even if someone is signed in on this device */}
+        <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/patient/*" element={only("patient", <PatientApp />)} />
         <Route path="/caregiver/*" element={only("caregiver", <CaregiverApp />)} />
-        <Route path="/other" element={session ? <NoScreen /> : <Navigate to="/login" replace />} />
+        <Route path="/doctor/*" element={only("doctor", <DoctorApp />)} />
         <Route path="/dev" element={<DevPage />} />
         <Route path="*" element={<Navigate to={home} replace />} />
       </Routes>

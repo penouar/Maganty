@@ -17,6 +17,7 @@ export type Reading = { heart_rate: number; oxygen: number; time: string; latitu
 export type PatientState = {
   language: string; color: "green" | "orange" | "red"; latest_reading: Reading | null; patient_name: string;
   caregivers: string[]; paused: boolean; idle_message: string; alert: PatientAlert | null; max_questions: number;
+  call_consent: boolean; onboarded: boolean;
 };
 export type Notification = {
   notification_id: number; kind: string; title: string; body: string; priority: "normal" | "emergency";
@@ -35,4 +36,8 @@ export type CaregiverAlert = {
   escalated: boolean; seconds_left: number | null; call_status: string | null; state: AlertState;
   status: { value: string; label: string; acknowledged_by_me: boolean } | null;
 };
-export type PublicConfig = { app_env: string; dev_tools: boolean; languages: string[]; model_provider: string; demo_accounts: boolean };
+export type PublicConfig = {
+  app_env: string; dev_tools: boolean; languages: string[]; model_provider: string; demo_accounts: boolean;
+  password_min: number; show_reset_link: boolean;
+};
+export type DemoAccount = { email: string; name: string; role: "patient" | "caregiver" | "doctor"; about: string };

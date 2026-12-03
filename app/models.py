@@ -32,6 +32,7 @@ def _enum(e: type[enum.Enum], name: str):
 class Role(str, enum.Enum):
     patient = "patient"
     caregiver = "caregiver"
+    doctor = "doctor"  # ADDED (phase B)
 
 
 class ItemType(str, enum.Enum):
@@ -106,6 +107,14 @@ class User(Base):
     email: Mapped[str | None] = mapped_column(String(200), unique=True)  # ADDED (login)
     password_hash: Mapped[str | None] = mapped_column(String(200))  # ADDED (login)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # ADDED (phase B, accounts)
+    language: Mapped[str] = mapped_column(String(10), default="darija", server_default="darija")
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # +1 = every token revoked
+    failed_logins: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    onboarded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # patient wizard finished
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # personal data erased
 
     setting: Mapped["PatientSetting | None"] = relationship(back_populates="patient", uselist=False)
 
@@ -120,6 +129,8 @@ class PatientSetting(Base):
     share_location: Mapped[bool] = mapped_column(Boolean, default=True)
     share_medical_context: Mapped[bool] = mapped_column(Boolean, default=True)
     emergency_number: Mapped[str] = mapped_column(String(32), default="15")
+    # ADDED (phase B): when the patient answered the call-consent question (yes OR no). None = never asked.
+    consent_answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     patient: Mapped[User] = relationship(back_populates="setting")
 
@@ -300,3 +311,28 @@ class ModelCall(Base):
     stop_reason: Mapped[str | None] = mapped_column(String(40))
     served_model: Mapped[str | None] = mapped_column(String(60))  # the model that actually answered (refusal fallback)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RefreshToken(Base):
+    """ADDED (phase B): refresh tokens. Only a SHA-256 hash is stored. Every use rotates the token; a rotated
+    token used again (outside a short grace period) means it was stolen, so the whole family is revoked."""
+    __tablename__ = "refresh_tokens"
+    token_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    family: Mapped[str] = mapped_column(String(32), index=True)  # one sign-in = one family
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    rotated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PasswordReset(Base):
+    """ADDED (phase B): one-time password-reset tokens (hash only), valid 30 minutes."""
+    __tablename__ = "password_resets"
+    reset_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

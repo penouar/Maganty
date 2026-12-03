@@ -81,7 +81,9 @@ async def patient_state(session: AsyncSession, user: User) -> dict:
            "patient_name": user.name, "caregivers": [c.name for c in caregivers],
            "paused": await session.get(MonitoringPause, user.user_id) is not None,
            "idle_message": i18n.t("idle_careful" if abnormal else "idle_ok", lang), "alert": None,
-           "max_questions": s.max_questions}
+           "max_questions": s.max_questions,
+           # warnings on the home screen: no emergency call allowed / nobody to alert
+           "call_consent": bool(setting and setting.call_consent), "onboarded": user.onboarded_at is not None}
     if alert:
         q = orch._pending(alert)
         answered = [x for x in alert.questions if x.answer is not None]

@@ -11,7 +11,15 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://maganty:maganty@localhost:5432/maganty"
     jwt_secret: str = "dev-secret-change-me"
     bcrypt_rounds: int = 12
-    jwt_minutes: int = 60 * 12
+    access_minutes: int = 15  # short-lived access token; the refresh token (httpOnly cookie) renews it
+    refresh_days: int = 30  # sliding: every refresh rotates the token and restarts the 30 days
+    refresh_reuse_grace_seconds: int = 30  # two tabs refreshing at once is not an attack
+    login_max_failures: int = 5  # per account, then locked
+    lockout_minutes: int = 15
+    rate_login_per_ip: int = 30  # attempts per 5 minutes per IP address (in-memory, per process)
+    rate_register_per_ip: int = 10  # per hour
+    rate_forgot_per_ip: int = 5  # per hour
+    reset_token_minutes: int = 30
     public_base_url: str = "http://localhost:8000"
     seed_demo_data: bool = True
 
@@ -79,6 +87,21 @@ class Settings(BaseSettings):
     @property
     def dev_tools_enabled(self) -> bool:
         return self.dev_tools and self.app_env != "production"
+
+    @property
+    def demo_enabled(self) -> bool:
+        """Demo accounts (known password, one-tap login) never exist in production mode."""
+        return self.seed_demo_data and self.app_env != "production"
+
+    @property
+    def cookie_secure(self) -> bool:
+        return self.app_env != "development"
+
+    @property
+    def show_reset_link(self) -> bool:
+        """Class version of 'forgot password': no email provider yet, so outside production the reset link is
+        shown on screen. In production it is never shown or logged (it would let anyone reset any account)."""
+        return self.app_env != "production"
 
 
 @lru_cache

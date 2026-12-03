@@ -133,6 +133,16 @@ MESSAGES: dict[str, dict[str, str]] = {
         "fr": "Aucun proche ni consentement d'urgence configuré. Appelez le 15 vous-même.",
         "en": "No emergency consent or caregivers are set up. Please call 15 yourself.",
     },
+    "emergency_no_call": {
+        "darija": "خبرنا المقربين ديالك فالتطبيق. ما عيطناش للإسعاف حيت ما وافقتيش على الاتصال. إلا حتاجيتي، عيط للـ15 بوحدك.",
+        "fr": "Vos proches ont été alertés dans l'application. Le 15 n'a pas été appelé car vous ne l'avez pas autorisé. Si besoin, appelez le 15 vous-même.",
+        "en": "Your caregivers were alerted in the app. 15 was not called because you did not allow it. If you need help, call 15 yourself.",
+    },
+    "no_one_reached": {
+        "darija": "ما قدرنا نوصلو لحتى واحد، والاتصال بالإسعاف ماشي مفعّل. عيط للـ15 بوحدك.",
+        "fr": "Personne n'a pu être prévenu et l'appel au 15 est désactivé. Appelez le 15 vous-même.",
+        "en": "Nobody could be reached and the emergency call is turned off. Please call 15 yourself.",
+    },
     "unsure": {
         "darija": "ما متأكدش. كنفضل نخبرو المقربين.",
         "fr": "Je ne suis pas sûr. Je préfère prévenir vos proches.",
@@ -218,6 +228,8 @@ _AR_MESSAGES = {
     "call_failed": "تعذّر الاتصال. تم تنبيه المقربين منك في التطبيق.",
     "no_answer": "لا توجد إجابة: أتعامل مع هذا كحالة طارئة.",
     "limit": "لم أستطع إكمال الفحص. سأخبر المقربين منك.",
+    "emergency_no_call": "تم تنبيه المقربين منك في التطبيق. لم نتصل بالرقم 15 لأنك لم توافق على ذلك. إذا احتجت المساعدة، اتصل بالرقم 15 بنفسك.",
+    "no_one_reached": "تعذّر الوصول إلى أي أحد، والاتصال بالطوارئ غير مفعّل. يرجى الاتصال بالرقم 15 بنفسك.",
     "no_setup": "لا توجد موافقة على الاتصال بالطوارئ ولا مقربون. يرجى الاتصال بالرقم 15 بنفسك.",
     "unsure": "لست متأكدًا. من باب الحيطة، سأخبر المقربين منك.",
 }

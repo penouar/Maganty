@@ -11,8 +11,10 @@ alert / simulated emergency call. The AI is a **rule-based mock by default**; th
 cp .env.example .env        # safe defaults: mock AI, in-app notifications, simulated call, dev tools on
 docker compose up --build
 ```
-Open **http://localhost:8000**. Sign in with a demo account (password `demo1234`): `aalia@maganty.demo` (patient),
-`samira@maganty.demo`, `samir@maganty.demo` (caregivers). API docs: http://localhost:8000/api/docs
+Open **http://localhost:8000** and tap one of the **"Try a demo account"** buttons (no password needed), or create
+your own account. Demo accounts: Aalia (patient, emergency call on), Youssef (patient, emergency call **off**), Samira
+and Samir (caregivers), Dr. Karim (doctor). Their password, for the API docs, is `maganty-demo-1` (a database seeded
+before Phase B keeps the old `demo1234`). API docs: http://localhost:8000/api/docs
 
 The app takes the whole screen (mobile first, works up to desktop) and can be installed as a PWA. One signed-in user per
 browser: to see the patient and a caregiver at the same time, use two browsers or a private window.
@@ -35,11 +37,13 @@ npm run build                            # -> app/static/dist (the Docker image 
 * All `/api/dev/*` endpoints answer **404** when `DEV_TOOLS=false` or `APP_ENV=production`.
 
 ### Environments
-| `APP_ENV` | Dev tools | Demo-account buttons (Phase B) | Use |
-|---|---|---|---|
-| `development` | `DEV_TOOLS` | yes if `SEED_DEMO_DATA` | your machine |
-| `staging` | `DEV_TOOLS` | yes if `SEED_DEMO_DATA` | the Render demo instance |
-| `production` | **always off** | **never** | a clean instance |
+| `APP_ENV` | Dev tools | Demo accounts | "Forgot password" link | Refresh cookie | Use |
+|---|---|---|---|---|---|
+| `development` | `DEV_TOOLS` | yes if `SEED_DEMO_DATA` | shown on screen | not `Secure` (plain http) | your machine |
+| `staging` | `DEV_TOOLS` | yes if `SEED_DEMO_DATA` | shown on screen | `Secure` (https) | the Render demo instance |
+| `production` | **always off** | **never** (not seeded, cannot sign in) | **never shown or logged** | `Secure` | a clean instance |
+
+Staging and production need https (Render provides it); `localhost` also works because browsers treat it as secure.
 
 ### 2-minute demo script
 Sign in as Aalia in one browser and Samira in another; open `/dev` in Aalia's browser.
@@ -77,7 +81,48 @@ Sign in as Aalia in one browser and Samira in another; open `/dev` in Aalia's br
 * The API lives under `/api`; every other path serves the single-page app (deep links work on reload).
 * The model can only propose. `guardrails.enforce` guarantees: unanswered / "can't breathe" / "need help" → emergency;
   unclear answers or low oxygen can never end in false alarm or doctor; medical advice text is blocked.
-* Tables are created at startup (`create_all`). Add Alembic before changing the schema on a database with real data.
+* The schema is managed by Alembic migrations, applied at startup (see "Database migrations").
+
+## Accounts (phase B)
+* **Roles**: patient, caregiver, doctor. Anyone can create an account (name, email, phone, password, language) after
+  accepting the terms + privacy notice and the "prototype, not a medical device, not a replacement for emergency
+  services" notice. Validated on the client *and* the server.
+* **Password rule**: at least 10 characters with a letter and a number (max 72 bytes: bcrypt ignores the rest, so
+  longer is refused rather than silently truncated). Hashed with bcrypt.
+* **Sessions**: a 15-minute access token (JWT, kept in memory only - never in `localStorage`) and a 30-day refresh
+  token in an `httpOnly`, `SameSite=Strict` cookie scoped to `/api/auth`, stored server-side as a SHA-256 hash and
+  **rotated on every use**. Re-using an already-rotated refresh token later than 30 s after its rotation revokes the
+  whole sign-in (stolen-cookie detection); within 30 s it is two tabs refreshing at once and is allowed. Tabs refresh
+  one at a time (Web Locks). When the access token expires mid check-in the app refreshes it silently and retries;
+  losing the network **never** signs the patient out.
+* **Sign out** (this device) revokes that sign-in. **Sign out on all devices**, a password change, a password reset and
+  account deletion bump the user's `token_version`, which kills every access token at once, and revoke every refresh token.
+* **Brute force**: 5 wrong passwords lock the account for 15 minutes (stored in the database, so it holds across
+  processes; the right password is refused while locked). Per-IP rate limits on sign-in (30 / 5 min), sign-up (10 / h),
+  forgot password (5 / h) - in memory, per process. Unknown email and wrong password give the same answer and take the
+  same bcrypt time.
+* **Forgot password** (class version - there is no email provider): `app/mailer.py` is the seam where one plugs in.
+  Outside production the reset link is shown on screen (and logged); anyone who knows an email can therefore reset
+  that account on the staging site - acceptable for demo data only. In production the link is never shown or logged.
+  Links are single-use, expire after 30 minutes, and only the newest one works.
+* **Delete my account** (password required; refused during an active check-in or emergency): a patient's readings,
+  alerts, questions, actions, approvals, notifications, AI logs, plan, settings and links are deleted. The user row is
+  kept as a "Deleted user" tombstone with no name, email, phone or password, so a caregiver's replies and delivery
+  records stay truthful in the *patients'* histories. The email can be registered again.
+* **Demo accounts** exist only when `SEED_DEMO_DATA=true` and `APP_ENV` is not `production`. In production they are
+  not seeded, the one-tap endpoints answer 404, and an `@maganty.demo` account left in the database cannot sign in
+  (its password is published). The domain cannot be used to register.
+* **Patient onboarding** (`/patient/welcome`): profile → language → **emergency-call consent** (explains the 10 s
+  cancel window; an explicit Yes or No is required, the server refuses to finish without it) → caregivers (or an
+  explicit "continue without caregivers") → medicines / restrictions → permissions (notifications, microphone,
+  location; each explained, "Not now" allowed) → the tour (no Skip here) → connect the (simulated) watch.
+  Accounts that existed before Phase B are treated as already onboarded.
+* **No call consent**: an emergency still alerts the caregivers in the app (emergency priority, after the same 10 s
+  cancel window) and **no call is placed**; the patient is told plainly that 15 was not called. If the caregivers were
+  alerted and nobody confirmed within 2 minutes, the escalation is an emergency-priority alert to them (with consent it
+  would be the call). The home screen shows a permanent warning while the call is off, and another when there is no
+  caregiver. Consent can be changed at any time in Settings.
+* **Doctors** can sign in and manage their account; they see no patient data until patient linking (Phase C).
 
 ## Notifications (phase 1: in-app, no SMS)
 Caregiver alerts, emergency alerts and "the emergency call failed" are **in-app notifications** (`app/notify.py`),

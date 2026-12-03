@@ -10,7 +10,7 @@ export type View =
   | { kind: "cancel"; a: PatientAlert }
   | { kind: "calling"; a: PatientAlert }
   | { kind: "result"; a: PatientAlert; r: Result };
-export type Result = "come" | "called" | "callFail" | "stopped" | "cancelled" | "fine" | "doc" | "declined" | "msg";
+export type Result = "come" | "called" | "callFail" | "noCall" | "stopped" | "cancelled" | "fine" | "doc" | "declined" | "msg";
 
 /** Which screen the patient sees. The server is the source of truth; this only maps its state to a screen. */
 export function patientView(S: PatientState | null, dismissed: Set<string>): View {
@@ -28,7 +28,11 @@ export function patientView(S: PatientState | null, dismissed: Set<string>): Vie
   const cg = acts.find((x) => x.tool === "send_caregiver_alert");
   let r: Result = "msg";
   if (a.acknowledged_by?.length) r = "come";
-  else if (a.outcome === "emergency") r = call?.status === "sent" ? "called" : call?.status === "failed" ? "callFail" : "msg";
+  else if (a.outcome === "emergency") {
+    // no call consent: caregivers were alerted in the app and nobody called 15 - say so plainly
+    const alerted = acts.some((x) => x.tool === "send_caregiver_alert" && x.caregivers_notified > 0 && x.status !== "cancelled");
+    r = call?.status === "sent" ? "called" : call?.status === "failed" ? "callFail" : !call && alerted && !acts.some((x) => x.status === "cancelled") ? "noCall" : "msg";
+  }
   else if (a.outcome === "false_alarm") r = a.stop_reason === "patient_stopped" ? "stopped" : acts.some((x) => x.status === "cancelled") ? "cancelled" : "fine";
   else if (a.outcome === "need_doctor") r = "doc";
   else if (cg?.status === "declined") r = "declined";
@@ -42,6 +46,7 @@ export function resultText(v: Extract<View, { kind: "result" }>, t: T, names: (l
     case "come": return [t(a.acknowledged_by.length > 1 ? "comeMany" : "come", { c: names(a.acknowledged_by) }), t("comeS")];
     case "called": return [t("called"), t("calledS")];
     case "callFail": return [t("callFail"), t("callFailS")];
+    case "noCall": return [t("noCall"), t("noCallS")];
     case "stopped": return [t("stopped"), t("fineS")];
     case "cancelled": return [t("cancelled"), t("cancelledS")];
     case "fine": return [t("fine"), t("fineS")];
