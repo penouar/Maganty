@@ -17,6 +17,7 @@ from .models import Action, Alert, CaregiverLink, Notification, StopReason, User
 REASON_TEXT = {
     "pressed_emergency": "pressed the emergency button",
     "asked_for_help": "said they don't feel well",
+    "fall_detected": "the watch detected a fall",
     "low_oxygen": "low oxygen reading",
     "unusual_heart_rate": "unusual heart reading",
     "no_answer": "did not answer the check-in",
@@ -34,6 +35,8 @@ def reason_keys(alert: Alert) -> list[str]:
         keys.append("pressed_emergency")
     elif alert.trigger_source == "manual":
         keys.append("asked_for_help")
+    elif alert.trigger_source == "fall":
+        keys.append("fall_detected")
     if r.oxygen < s.spo2_low:
         keys.append("low_oxygen")
     elif r.heart_rate > s.hr_high or r.heart_rate < s.hr_low:

@@ -191,7 +191,7 @@ async def test_manual_help_button(api):
 async def test_demo_reset_clears_alerts_and_keeps_demo_setup(api):
     st = await to_caregiver_question(api)
     await api.http.put("/me/settings", json={"language": "en"}, headers=api.aalia)
-    r = await api.http.post("/simulator/reset", headers=api.aalia)
+    r = await api.http.post("/dev/reset", headers=api.aalia)
     assert r.status_code == 200, r.text
     st = await state(api)
     assert st["alert"] is None and st["language"] == "darija"
@@ -225,7 +225,7 @@ async def test_emergency_button_from_idle_question_and_waiting(api):
     assert len(calls()) == 1
     # while waiting for a caregiver: adds the call, does not alert the caregivers twice
     SimulatedProvider.reset()
-    await api.http.post("/simulator/reset", headers=api.aalia)
+    await api.http.post("/dev/reset", headers=api.aalia)
     await to_caregiver_question(api)
     a = (await state(api))["alert"]["alert_id"]
     await api.http.post(f"/alerts/{a}/approve", json={"approve": True}, headers=api.aalia)

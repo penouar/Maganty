@@ -4,7 +4,7 @@ import os
 # Use real PostgreSQL with:  TEST_DATABASE_URL=postgresql+asyncpg://maganty:maganty@localhost:5432/maganty_test pytest
 os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", "sqlite+aiosqlite:///./test.db")
 os.environ["SEED_DEMO_DATA"] = "false"
-os.environ["SIMULATE_PROVIDERS"] = "true"
+os.environ["DEV_TOOLS"] = "true"
 os.environ["MODEL_PROVIDER"] = "mock"
 os.environ["BCRYPT_ROUNDS"] = "4"
 
@@ -42,7 +42,7 @@ async def env():
 
 class Client:
     def __init__(self):
-        self.http = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+        self.http = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test/api")
 
     async def login(self, email: str) -> dict:
         r = await self.http.post("/auth/login", json={"email": email, "password": DEMO_PASSWORD})
@@ -67,7 +67,7 @@ async def api(env):
 
 
 async def trigger(api, hr=130, spo2=97, headers=None):
-    r = await api.http.post("/simulator/reading", json={"heart_rate": hr, "oxygen": spo2, "fast_forward": True,
+    r = await api.http.post("/dev/reading", json={"heart_rate": hr, "oxygen": spo2, "fast_forward": True,
                                                         "latitude": 33.57, "longitude": -7.58}, headers=headers or api.aalia)
     assert r.status_code == 201, r.text
     return r.json()

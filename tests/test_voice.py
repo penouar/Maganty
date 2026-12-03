@@ -93,7 +93,7 @@ async def test_voice_goes_through_the_same_answer_endpoint(api):
 async def test_spoken_emergency_and_unclear_speech(api):
     await trigger(api)
     assert (await _answer(api, "3awnouni", confidence=0.4))["alert"]["outcome"] == "emergency"
-    await api.http.post("/simulator/reset", headers=api.aalia)
+    await api.http.post("/dev/reset", headers=api.aalia)
     await trigger(api)
     st = await _answer(api, "mmm the radio is loud")
     assert st["alert"]["outcome"] == "notify_caregiver" and st["alert"]["uncertain"]  # unclear -> not sure -> cautious

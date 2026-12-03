@@ -1,7 +1,7 @@
-"""Patient-facing text. Darija (Arabic script) is the default; fr/en for NFR5.
-NOTE: the Darija strings are a first draft and need review by a native speaker."""
+"""Patient-facing text (NFR5): Darija (Arabic script, the default), Arabic (MSA), French, English.
+NOTE: the Darija and Arabic strings are a first draft and need review by a native speaker."""
 
-LANGS = ("darija", "fr", "en")
+LANGS = ("darija", "ar", "fr", "en")
 
 # Question catalog used by the mock model (a real LLM may write its own text).
 QUESTIONS: dict[str, dict] = {
@@ -114,9 +114,9 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "Call placed. This does not confirm that help is on the way.",
     },
     "call_failed": {
-        "darija": "ما قدرناش نتصلو. صيفطنا SMS للمقربين.",
-        "fr": "Appel impossible. SMS envoyé à vos proches.",
-        "en": "Could not place the call. SMS sent to your contacts.",
+        "darija": "ما قدرناش نتصلو بالإسعاف. المقربين ديالك توصلو بتنبيه فالتطبيق.",
+        "fr": "Appel impossible. Vos proches ont reçu une alerte dans l'application.",
+        "en": "Could not place the call. Your caregivers have been alerted in the app.",
     },
     "no_answer": {
         "darija": "ما جاوبتيش، كنتعاملو معاها كحالة استعجال.",
@@ -193,3 +193,44 @@ def question_text(key: str, lang: str) -> str:
 
 def question_choices(key: str, lang: str) -> list[dict]:
     return [{"value": v, "label": lab.get(lang) or lab["en"]} for v, lab in QUESTIONS[key]["choices"]]
+
+
+# ---------------------------------------------------------------------------- Arabic (Modern Standard Arabic)
+_AR_QUESTIONS = {
+    "how_feel": ("كيف تشعر الآن؟", {"fine": "أنا بخير", "chest": "انزعاج في الصدر", "dizzy": "دوخة",
+                                     "not_sure": "لست متأكدًا", "cant_breathe": "لا أستطيع التنفس", "need_help": "أحتاج إلى مساعدة"}),
+    "exertion": ("هل بذلت مجهودًا للتو؟ (رياضة، درج...)", {"yes": "نعم", "no": "لا", "not_sure": "لست متأكدًا"}),
+    "persists_at_rest": ("هل يستمر هذا الإحساس وأنت مرتاح؟", {"yes": "نعم", "no": "لا", "not_sure": "لست متأكدًا"}),
+    "medicine": ("هل تناولت دواءك اليوم؟", {"yes": "نعم", "no": "لا", "not_sure": "لست متأكدًا"}),
+}
+_AR_MESSAGES = {
+    "idle_ok": "كل شيء على ما يرام", "idle_careful": "انتبه، قراءة غير عادية", "recorded": "تم تسجيل الإجابة ✓",
+    "false_alarm": "أنت بخير. لن أخبر أحدًا.", "stopped": "توقف الفحص. شكرًا.",
+    "need_doctor": "لا شيء عاجل. في المرة القادمة، يرجى زيارة طبيبك.",
+    "ask_caregiver": "هل أخبر الأشخاص الذين يعتنون بك؟",
+    "declined": "حسنًا، لن أخبر أحدًا. اضغط مرة أخرى إذا احتجت إلى مساعدة.",
+    "emergency_cancel": "سأتصل بالإسعاف خلال ثوانٍ. هل تريد الإلغاء؟",
+    "cancelled": "تم الإلغاء. سُجّل كإنذار خاطئ.",
+    "waiting_caregiver": "تم إرسال التنبيه. ننتظر تأكيد أحد المقربين.",
+    "caregiver_confirmed": "أحد المقربين استلم التنبيه.",
+    "calling": "جارٍ الاتصال بالإسعاف (15). حافظ على هدوئك.",
+    "call_placed": "تم الاتصال. هذا لا يؤكد أن المساعدة في الطريق.",
+    "call_failed": "تعذّر الاتصال. تم تنبيه المقربين منك في التطبيق.",
+    "no_answer": "لا توجد إجابة: أتعامل مع هذا كحالة طارئة.",
+    "limit": "لم أستطع إكمال الفحص. سأخبر المقربين منك.",
+    "no_setup": "لا توجد موافقة على الاتصال بالطوارئ ولا مقربون. يرجى الاتصال بالرقم 15 بنفسك.",
+    "unsure": "لست متأكدًا. من باب الحيطة، سأخبر المقربين منك.",
+}
+_AR_ACTIONS = {
+    "pending": "قيد الانتظار", "sent": "أُرسل (لم يُؤكَّد الوصول)", "delivered": "وصل (لم يُقرأ بعد)",
+    "seen": "قُرئ (لم يُؤكَّد بعد)", "acknowledged": "أكّده أحد المقربين", "declined": "مرفوض", "cancelled": "أُلغي",
+    "failed": "فشل", "call_sent": "تم الاتصال (لا يؤكد أن الإسعاف في الطريق)", "call_failed": "فشل الاتصال بعد عدة محاولات",
+}
+for _k, (_text, _choices) in _AR_QUESTIONS.items():
+    QUESTIONS[_k]["text"]["ar"] = _text
+    for _v, _lab in QUESTIONS[_k]["choices"]:
+        _lab["ar"] = _choices[_v]
+for _k, _v in _AR_MESSAGES.items():
+    MESSAGES[_k]["ar"] = _v
+for _k, _v in _AR_ACTIONS.items():
+    ACTION_LABELS[_k]["ar"] = _v

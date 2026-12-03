@@ -30,8 +30,10 @@ class Settings(BaseSettings):
     baseline_days: int = 14
     baseline_min_readings: int = 5
 
-    # Demo tools (watch simulator, skip time, reset, call log). The emergency call is always simulated.
-    simulate_providers: bool = True
+    # development | staging | production. Production always switches the developer tools off.
+    app_env: str = "development"
+    # Developer tools: watch simulator (/dev), skip waiting, reset, call log. The emergency call is ALWAYS simulated.
+    dev_tools: bool = False
     # demo helper: make the first N simulated call attempts fail to show retries
     sim_call_failures: int = 0
 
@@ -72,6 +74,11 @@ class Settings(BaseSettings):
         # On Render, use the service's public https URL for the links in SMS messages.
         ext = os.environ.get("RENDER_EXTERNAL_URL")
         return ext.rstrip("/") if ext and v.startswith("http://localhost") else v.rstrip("/")
+
+
+    @property
+    def dev_tools_enabled(self) -> bool:
+        return self.dev_tools and self.app_env != "production"
 
 
 @lru_cache

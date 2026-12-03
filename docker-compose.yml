@@ -20,6 +20,8 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgresql+asyncpg://maganty:maganty@db:5432/maganty
+      APP_ENV: development
+      DEV_TOOLS: "true"
     depends_on:
       db:
         condition: service_healthy

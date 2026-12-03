@@ -1,44 +1,59 @@
-# Maganty – backend + demo
+# Maganty
 
-FastAPI · PostgreSQL · Docker. Implements the System Design: rules check (no AI) → agent check-in
-(max 5 questions / 20 steps / 90 s) → approval gate → caregiver alert / emergency call.
+Heart alerts that ask before they act. **Prototype - not a medical device; the emergency call to 15 is simulated.**
+
+FastAPI · PostgreSQL · React + TypeScript (Vite) · Docker. Implements the System Design: rules check (no AI) →
+check-in (the model only proposes; max 5 questions / 20 steps / 90 s) → guardrails → approval gate → in-app caregiver
+alert / simulated emergency call. The AI is a **rule-based mock by default**; the real-model adapter exists but is off.
 
 ## Run it
-
 ```bash
-cp .env.example .env        # defaults are safe: mock AI, in-app notifications, simulated call
+cp .env.example .env        # safe defaults: mock AI, in-app notifications, simulated call, dev tools on
 docker compose up --build
 ```
+Open **http://localhost:8000**. Sign in with a demo account (password `demo1234`): `aalia@maganty.demo` (patient),
+`samira@maganty.demo`, `samir@maganty.demo` (caregivers). API docs: http://localhost:8000/api/docs
 
-Open **http://localhost:8000** → *Open the full demo*. API docs: http://localhost:8000/docs
-Demo accounts (password `demo1234`): `aalia@maganty.demo` (patient), `samira@maganty.demo`, `samir@maganty.demo` (caregivers).
+The app takes the whole screen (mobile first, works up to desktop) and can be installed as a PWA. One signed-in user per
+browser: to see the patient and a caregiver at the same time, use two browsers or a private window.
 
-### Demo page
-`/ui/demo.html` shows three devices driven by the real backend: Aalia's **watch**, Aalia's **phone** and
-Samira's (caregiver) **phone**. Every tap on a device calls the API; the language bar changes all three.
-Pills: ⌚ watch reading, ✋ "I don't feel well", ⏩ skip the current wait (moves the demo clock), ✉ messages
-(in-app notifications + simulated calls), ↺ reset, 🔊 voice. The patient can also press **Emergency 15** (`POST /alerts/sos`, still
-with the 10 s cancel window) and **pause monitoring** (`PUT /me/monitoring`; caregivers see it).
+**Behind a TLS-inspecting antivirus / proxy** (e.g. Avast Web Shield) the Docker build cannot download packages. Pass
+that root certificate only for your local build: `docker build --build-arg EXTRA_CA_CERT="$(cat root.pem)" -t maganty-api .`
+(Render needs nothing).
 
-The home page offers two ways to start a check-in:
-* **Watch reading**: type a heart rate and oxygen level. Abnormal values (HR >120 or <40, SpO₂ <92%) start the check-in
-  and the patient screen comes forward; normal values do nothing.
-* **"I don't feel well"**: the patient asks for help manually.
+### Frontend development
+```bash
+cd frontend && npm ci && npm run dev     # http://localhost:5173, proxies /api to the backend on :8000
+npm run build                            # -> app/static/dist (the Docker image builds it for you)
+```
 
-**↺ Reset demo** (top right of the demo page, click twice) deletes every alert, reading and message, resets the
-simulated clock, and restores the demo patient's caregivers, medical plan and settings. Accounts are kept.
-API: `POST /simulator/reset` (only when `SIMULATE_PROVIDERS=true`).
+### Developer tools (`DEV_TOOLS=true`, never in production)
+* **`/dev`** - send one reading (presets, custom values, fall), skip waiting (+15 s, +11 s, +2 min, +5 min), reset all
+  demo data (click twice), and the log of what the system sent (in-app notifications + simulated calls).
+* **⌚ in the patient app** - "Connect watch (simulated)": streams a reading every 5 s to the real `/api/readings`
+  (normal / fast / slow / low oxygen / fall), so the rules check runs exactly as in production.
+* All `/api/dev/*` endpoints answer **404** when `DEV_TOOLS=false` or `APP_ENV=production`.
+
+### Environments
+| `APP_ENV` | Dev tools | Demo-account buttons (Phase B) | Use |
+|---|---|---|---|
+| `development` | `DEV_TOOLS` | yes if `SEED_DEMO_DATA` | your machine |
+| `staging` | `DEV_TOOLS` | yes if `SEED_DEMO_DATA` | the Render demo instance |
+| `production` | **always off** | **never** | a clean instance |
 
 ### 2-minute demo script
-| Scenario | Do this in the simulator | What you see |
+Sign in as Aalia in one browser and Samira in another; open `/dev` in Aalia's browser.
+
+| Scenario | Do this | What you see |
 |---|---|---|
-| SRD case 1 – false alarm | **130 bpm**; answer "fine", "yes (exertion)" | green, "You are fine", nobody notified |
-| Stop button | **130 bpm**; press *Stop* | logged as false alarm (patient_stopped) |
-| SRD case 3 – not sure | **130 bpm**; answer "I'm not sure" | asks "tell your caregivers?" → Yes → pop-up on Samira's phone (**Delivered**; Samir: **Not delivered**) → *Open alert* (**Seen**) → *I'm coming* (**Acknowledged**) |
-| No caregiver reply | same, but nobody confirms → **+2 min** | automatic escalation → 10 s cancel window → call to 15 (simulated) |
-| SRD case 2 – no answer | **SpO₂ 88%**, answer "fine", then **+15 s** | emergency, red, cancel window, then call + emergency pop-up for caregivers |
-| Can't breathe | any trigger, tap "I can't breathe" | emergency immediately (1 question) |
-| Call retries | set `SIM_CALL_FAILURES=3` in `.env` | 3 tries 10 s apart, then a high-priority "call failed" notification to every caregiver |
+| SRD case 1 - false alarm | `/dev`: **135 bpm**; answer "fine", then "yes" (effort) | green, "You're okay", nobody notified |
+| Stop | 135 bpm; tap *Stop, I'm OK* | logged as false alarm (patient stopped) |
+| SRD case 3 - not sure | 135 bpm; "I'm not sure" → *Yes, tell them* | Samira gets a pop-up (**Delivered**, Samir **Not delivered**) → *Open alert* (**Seen**) → *I'm coming* (**Acknowledged**) → Aalia sees "Samira is coming" |
+| No caregiver reply | same, nobody confirms → `/dev` **+2 min** | escalation → full-screen red 10 s cancel window → simulated call to 15 |
+| SRD case 2 - no answer | **SpO₂ 88%**, answer nothing → **+15 s** | full-screen red emergency, then call + emergency pop-up for caregivers |
+| Emergency button | tap **Emergency 15** on the home screen | full-screen red countdown, *Stop* cancels |
+| Fall | `/dev` **Fall** (or ⌚ fall mode) | check-in starts at once |
+| Call retries | `SIM_CALL_FAILURES=3` in `.env` | 3 tries 10 s apart, then a high-priority "call failed" notification |
 
 ## Where each document is implemented
 | Document | Code |
@@ -47,7 +62,8 @@ API: `POST /simulator/reset` (only when `SIMULATE_PROVIDERS=true`).
 | FR2/FR3 questions, outcomes, 15 s no-answer, constraints §3.2 | `app/agent/orchestrator.py`, `app/agent/guardrails.py` |
 | Tools table (4 safe + 2 irreversible) | `app/agent/tools.py` |
 | Approval gate ("no approval row → cannot run") | `app/agent/gate.py` (+ test) |
-| FR4/usability F05/F07 (history + location, consent-aware) | `app/views.py`, `tools.caregiver_message` |
+| FR4/usability F05/F07 (history + location, consent-aware) | `app/views.py`, `app/notify.py` |
+| Patient / caregiver apps, PWA | `frontend/src` (React + TypeScript), `frontend/public/sw.js`, `manifest.webmanifest` |
 | Delivered ≠ seen ≠ acknowledged (PRD, feedback report) | `Action.status`, `Notification`, `CaregiverReply` |
 | FR5/NFR2 emergency call, 3 tries, "call failed" notification | `orchestrator._try_call`, `notify.notify_call_failed` |
 | ERD | `app/models.py` (additions marked `ADDED`) |
@@ -55,15 +71,19 @@ API: `POST /simulator/reset` (only when `SIMULATE_PROVIDERS=true`).
 
 ## Architecture notes
 * The loop is a **persisted state machine**: every wait is a `deadline_at` on the alert and a 1-second scheduler
-  (`tick()`) handles what is due, so a restart loses nothing. Run **one API worker** (the scheduler lives in the app).
+  (`tick()`) handles what is due, so a restart loses nothing. Each alert is handled on its own (one broken alert never
+  stops the others) under a row lock (`SELECT ... FOR UPDATE SKIP LOCKED`), so a second worker or a double tap cannot
+  process the same alert twice. One API worker is still the default.
+* The API lives under `/api`; every other path serves the single-page app (deep links work on reload).
 * The model can only propose. `guardrails.enforce` guarantees: unanswered / "can't breathe" / "need help" → emergency;
   unclear answers or low oxygen can never end in false alarm or doctor; medical advice text is blocked.
 * Tables are created at startup (`create_all`). Add Alembic before changing the schema on a database with real data.
 
 ## Notifications (phase 1: in-app, no SMS)
 Caregiver alerts, emergency alerts and "the emergency call failed" are **in-app notifications** (`app/notify.py`),
-stored per user in `notifications` and pushed live over **Server-Sent Events** (`GET /notifications/stream?token=`),
-with polling (`GET /notifications`) as the fallback. The pop-up on the caregiver phone stays until "Open alert";
+stored per user in `notifications` and pushed live over **Server-Sent Events** (`GET /api/notifications/stream?ticket=`),
+with polling (`GET /notifications`) as the fallback. The stream URL carries a 60-second, stream-only ticket
+(`POST /notifications/stream-ticket`), never the access token (URLs end up in server logs). The pop-up on the caregiver phone stays until "Open alert";
 emergencies ring and vibrate and cannot be put off.
 
 **Status honesty:** a notification is *Delivered* only when the caregiver's app acknowledges it
@@ -75,9 +95,9 @@ A caregiver with no open app stays **Not delivered**; the patient sees the statu
 The patient can **speak or tap**; tapping always stays available.
 
 - **Speech in / out:** the browser's Web Speech API (free) behind two small interfaces (`SpeechIn`, `SpeechOut` in
-  `app/static/devices.js`, swap point `window.MAGANTY_SPEECH`). Languages: Darija `ar-MA` (falls back to `ar`),
+  `frontend/src/lib/speech.ts`, swap point `speech.input` / `speech.output`). Languages: Darija `ar-MA` (falls back to `ar`),
   French `fr-FR`, English `en-US`. Without browser support the app says so clearly and the patient taps.
-- **Same answer path:** the transcript is sent to the same endpoint as a tap (`POST /alerts/{id}/answer` with
+- **Same answer path:** the transcript is sent to the same endpoint as a tap (`POST /api/alerts/{id}/answer` with
   `source: "voice"` and the recogniser's `confidence`). Server side (`orchestrator.resolve_answer`):
   1. emergency words are checked first on the raw transcript (cannot breathe / cannot speak / needs help, in Darija
      Arabic script and Arabizi, French, English) - even at low confidence;
@@ -88,7 +108,7 @@ The patient can **speak or tap**; tapping always stays available.
 - **Shown before it is sent:** "I heard: ..." with Send / Try again and a 4-second auto-send window to correct it.
 - **The 15 s rule while speaking:** the countdown pauses only while the patient speaks *or checks the transcript*,
   at most `SPEECH_PAUSE_MAX_SECONDS` (30 s) **per check-in in total**. The server sets the deadline itself
-  (`POST /alerts/{id}/speaking`); if the app never says "stopped", the no-answer rule still fires at the cap.
+  (`POST /api/alerts/{id}/speaking`); if the app never says "stopped", the no-answer rule still fires at the cap.
 - **Read aloud:** each question is read automatically (one sentence, 15 words or fewer); volume slider and mute.
 - **Privacy:** Maganty never stores audio and never receives it - only the transcript text (shown on screen, kept
   with the answer for the caregiver and the audit). **But the browser's speech engine may:** Chrome's Web Speech

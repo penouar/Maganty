@@ -18,7 +18,7 @@ router = APIRouter(tags=["patient"])
 
 
 async def _own_alert(session: AsyncSession, user: User, alert_id: int) -> Alert:
-    a = await orch.load_alert(session, alert_id)
+    a = await orch.load_alert(session, alert_id, lock=True)  # serialise double taps / two tabs
     if not a or a.user_id != user.user_id:
         raise HTTPException(404, "Alert not found")
     return a
@@ -50,7 +50,10 @@ async def ingest_reading(session: AsyncSession, user: User, body: ReadingIn, *, 
             Reading.user_id == user.user_id, Reading.time >= now - timedelta(minutes=2)).order_by(Reading.time))).scalars().all())
     triggered, alert = False, None
     paused = await session.get(MonitoringPause, user.user_id) is not None
-    if not paused and should_trigger(recent, r, now, s):
+    if not paused and body.event == "fall":  # a fall starts a check-in at once (no 5-min cool-down)
+        alert = await orch.start_check_in(session, user, r, "fall")
+        triggered = alert is not None
+    elif not paused and should_trigger(recent, r, now, s):
         alert = await orch.start_check_in(session, user, r, "watch")
         triggered = alert is not None
     await session.commit()
@@ -146,9 +149,11 @@ async def cancel(alert_id: int, user: User = Depends(current_patient), session: 
 
 @router.get("/alerts/history")
 async def history(user: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
+    lang = await orch._lang(session, user.user_id)
+    names = {u.user_id: u.name for u in (await session.execute(select(User))).scalars()}
     rows = (await session.execute(orch._alert_query().where(Alert.user_id == user.user_id)
                                   .order_by(Alert.alert_id.desc()).limit(20))).scalars().all()
     return [{"alert_id": a.alert_id, "time": clock.aware(a.time).isoformat(), "outcome": a.outcome.value if a.outcome else None,
              "stop_reason": a.stop_reason.value if a.stop_reason else None, "state": a.state.value,
              "questions": [{"question": q.question, "answer": q.answer} for q in a.questions],
-             "actions": [views.action_view(x) for x in a.actions]} for a in rows]
+             "actions": [views.action_view(x, lang, names) for x in a.actions]} for a in rows]

@@ -76,3 +76,37 @@ def test_clock_not_before_moves_forward_only():
     clock.not_before(future)
     assert clock.now() >= future
     clock.reset()
+
+
+async def test_scheduler_keeps_going_when_one_alert_breaks(api, monkeypatch):
+    """Audit fix: one broken alert must not freeze every other alert's deadlines."""
+    from app.agent import orchestrator as orch
+    from .conftest import state, trigger
+    await trigger(api)
+    real = orch._tick_one
+    calls = []
+
+    async def boom(session, aid, now):
+        calls.append(aid)
+        if len(calls) == 1:
+            raise RuntimeError("broken alert")
+        return await real(session, aid, now)
+    monkeypatch.setattr(orch, "_tick_one", boom)
+    await api.tick(16)   # first attempt fails and is rolled back...
+    assert (await state(api))["alert"]["state"] == "asking"
+    await api.tick(0)    # ...the next tick still handles it
+    assert (await state(api))["alert"]["outcome"] == "emergency"
+
+
+async def test_emails_are_case_insensitive(api):
+    r = await api.http.post("/auth/login", json={"email": "  AALIA@Maganty.Demo ", "password": "demo1234"})
+    assert r.status_code == 200
+    r = await api.http.post("/auth/register", json={"name": "X", "email": "Aalia@maganty.demo", "password": "secret12", "phone": "+2126"})
+    assert r.status_code == 409
+
+
+async def test_patient_cannot_set_a_caregiver_password(api):
+    r = await api.http.post("/me/caregivers", headers=api.aalia,
+                            json={"name": "Mallory", "phone": "+1", "email": "mallory@example.com", "password": "known-by-patient"})
+    assert r.status_code == 201
+    assert (await api.http.post("/auth/login", json={"email": "mallory@example.com", "password": "known-by-patient"})).status_code == 401

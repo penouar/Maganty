@@ -212,7 +212,7 @@ async def test_model_cannot_override_emergency_answers_or_silence(api, fake_mode
     await trigger(api)
     st = await _answer_free(api, "I can't breathe")
     assert st["alert"]["outcome"] == "emergency" and len(c.requests) == 1  # decided before asking the model again
-    await api.http.post("/simulator/reset", headers=api.aalia)
+    await api.http.post("/dev/reset", headers=api.aalia)
     c = fake_model(ask(), decide("false_alarm", "Feels fine.", False))
     await trigger(api)
     await api.tick(16)  # no answer

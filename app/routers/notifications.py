@@ -12,7 +12,7 @@ from ..agent import orchestrator as orch
 from ..config import get_settings
 from ..db import get_session, get_sessionmaker
 from ..models import Action, Notification, User
-from ..security import current_user, user_from_token
+from ..security import current_user, make_stream_ticket, user_from_token
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
 
@@ -58,12 +58,18 @@ async def seen(notification_id: int, user: User = Depends(current_user), session
     return notify.view(n)
 
 
+@router.post("/stream-ticket")
+async def stream_ticket(user: User = Depends(current_user)):
+    """A 60-second ticket for GET /notifications/stream (keeps the access token out of URLs and logs)."""
+    return {"ticket": make_stream_ticket(user), "expires_in": 60}
+
+
 @router.get("/stream")
-async def stream(request: Request, token: str = Query(..., description="access token (EventSource cannot send headers)")):
+async def stream(request: Request, ticket: str = Query(..., description="from POST /notifications/stream-ticket")):
     """Live notifications. On connect, every not-yet-delivered notification is sent again so the app can
     acknowledge it; then new ones arrive as they are created. A comment line every 15 s keeps proxies open."""
     async with get_sessionmaker()() as session:
-        user = await user_from_token(token, session)
+        user = await user_from_token(ticket, session, kind="stream")
         pending = (await session.execute(select(Notification).where(
             Notification.user_id == user.user_id, Notification.delivered_at.is_(None))
             .order_by(Notification.notification_id))).scalars().all()

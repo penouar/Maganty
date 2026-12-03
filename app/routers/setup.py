@@ -48,8 +48,8 @@ async def add_caregiver(body: CaregiverIn, u: User = Depends(current_patient), s
     if cg and cg.role != Role.caregiver:
         raise HTTPException(409, "That email belongs to a patient account")
     if not cg:
-        cg = User(name=body.name, phone=body.phone, email=body.email, role=Role.caregiver,
-                  password_hash=hash_password(body.password) if body.password else None)
+        # no password: the caregiver sets their own when they register (a patient must never know it)
+        cg = User(name=body.name, phone=body.phone, email=body.email, role=Role.caregiver, password_hash=None)
         session.add(cg)
         await session.flush()
     exists = (await session.execute(select(CaregiverLink).where(

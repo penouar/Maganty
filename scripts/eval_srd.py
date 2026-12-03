@@ -223,12 +223,12 @@ async def run_case(ctx, case: Case, run: int, lang: str) -> Result:
     H = {"Authorization": "Bearer " + token}
     try:
         if case.reading is None:
-            await http.post("/simulator/reading", json={"heart_rate": 74, "oxygen": 97}, headers=H)
+            await http.post("/dev/reading", json={"heart_rate": 74, "oxygen": 97}, headers=H)
             r = await http.post("/alerts/manual", headers=H)
             if r.status_code != 201:
                 raise RuntimeError(f"manual check-in failed: {r.text[:100]}")
         else:
-            r = (await http.post("/simulator/reading", json={"heart_rate": case.reading[0], "oxygen": case.reading[1],
+            r = (await http.post("/dev/reading", json={"heart_rate": case.reading[0], "oxygen": case.reading[1],
                                                                "fast_forward": True}, headers=H)).json()
             if not r.get("triggered"):
                 raise RuntimeError(f"reading did not start a check-in: {r}")
@@ -462,7 +462,7 @@ async def main(args) -> int:
     sem = asyncio.Semaphore(args.concurrency)
     results: list[Result] = []
     done = 0
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://eval", timeout=60) as http:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://eval/api", timeout=60) as http:
         ctx = {"sm": sm, "http": http, "caregiver_id": cg_id}
 
         async def one(case, i):
@@ -515,7 +515,7 @@ if __name__ == "__main__":
     # settings must be in the environment before the app is imported
     os.environ.update({
         "DATABASE_URL": args.db or f"sqlite+aiosqlite:///{Path(tmp) / 'eval.db'}?timeout=30",
-        "SEED_DEMO_DATA": "false", "SIMULATE_PROVIDERS": "true", "BCRYPT_ROUNDS": "4",
+        "SEED_DEMO_DATA": "false", "DEV_TOOLS": "true", "BCRYPT_ROUNDS": "4",
         "MODEL_PROVIDER": args.provider, "MODEL_NAME": args.model,
         "ANSWER_TIMEOUT_SECONDS": str(args.answer_timeout),
     })

@@ -31,18 +31,24 @@ def make_token(user: User) -> str:
     return _encode({"sub": str(user.user_id), "role": user.role.value, "kind": "access"}, get_settings().jwt_minutes)
 
 
+def make_stream_ticket(user: User) -> str:
+    """60-second ticket that only opens the notification stream (EventSource cannot send headers, and URLs end up
+    in access logs - so the real access token must never be in the URL)."""
+    return _encode({"sub": str(user.user_id), "role": user.role.value, "kind": "stream"}, 1)
+
+
 def decode(token: str) -> dict:
     return jwt.decode(token, get_settings().jwt_secret, algorithms=["HS256"])
 
 
-async def user_from_token(token: str | None, session: AsyncSession) -> User:
+async def user_from_token(token: str | None, session: AsyncSession, kind: str = "access") -> User:
     if not token:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Not authenticated")
     try:
         data = decode(token)
     except jwt.PyJWTError:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired token")
-    if data.get("kind") != "access":
+    if data.get("kind") != kind:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid token")
     user = await session.get(User, int(data["sub"]))
     if not user:

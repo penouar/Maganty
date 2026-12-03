@@ -104,9 +104,16 @@ async def test_live_push_only_after_commit(api):
     assert not realtime.is_connected(2)
 
 
-async def test_stream_requires_a_valid_token(api):
-    assert (await api.http.get("/notifications/stream", params={"token": "nope"})).status_code == 401
+async def test_stream_requires_a_short_lived_stream_ticket(api):
+    assert (await api.http.get("/notifications/stream", params={"ticket": "nope"})).status_code == 401
     assert (await api.http.get("/notifications/stream")).status_code == 422
+    # the normal access token is refused in the URL (it would end up in access logs)
+    access = api.samira["Authorization"].split()[1]
+    assert (await api.http.get("/notifications/stream", params={"ticket": access})).status_code == 401
+    t = (await api.http.post("/notifications/stream-ticket", headers=api.samira)).json()
+    assert t["expires_in"] == 60 and t["ticket"]
+    # and a stream ticket cannot be used as an access token
+    assert (await api.http.get("/notifications", headers={"Authorization": "Bearer " + t["ticket"]})).status_code == 401
 
 
 async def test_notifications_survive_and_belong_to_their_owner(api):

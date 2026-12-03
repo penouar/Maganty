@@ -1,16 +1,23 @@
 from typing import Literal
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from .models import ItemType
 
 
-class LoginIn(BaseModel):
+class _Email(BaseModel):
+    @field_validator("email", check_fields=False)
+    @classmethod
+    def _lower(cls, v):
+        return v.strip().lower() if isinstance(v, str) else v
+
+
+class LoginIn(_Email):
     email: EmailStr
     password: str
 
 
-class RegisterIn(BaseModel):
+class RegisterIn(_Email):
     name: str = Field(min_length=1, max_length=120)
     email: EmailStr
     password: str = Field(min_length=6)
@@ -27,17 +34,16 @@ class TokenOut(BaseModel):
 
 class SettingsIn(BaseModel):
     call_consent: bool | None = None
-    language: str | None = Field(default=None, pattern="^(darija|fr|en)$")
+    language: str | None = Field(default=None, pattern="^(darija|ar|fr|en)$")
     share_location: bool | None = None
     share_medical_context: bool | None = None
     emergency_number: str | None = Field(default=None, max_length=32)
 
 
-class CaregiverIn(BaseModel):
+class CaregiverIn(_Email):
     name: str
     phone: str
     email: EmailStr
-    password: str | None = Field(default=None, min_length=6)
 
 
 class PlanItemIn(BaseModel):
@@ -50,6 +56,7 @@ class ReadingIn(BaseModel):
     oxygen: int = Field(ge=50, le=100)
     latitude: float | None = Field(default=None, ge=-90, le=90)
     longitude: float | None = Field(default=None, ge=-180, le=180)
+    event: Literal["fall"] | None = None  # the watch detected a fall: start a check-in at once
 
 
 class SimReadingIn(ReadingIn):
