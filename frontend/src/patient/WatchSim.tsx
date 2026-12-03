@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { api } from "../lib/api";
+import { api, ApiError, onOnlineChange } from "../lib/api";
 import { loadJSON, save } from "../lib/storage";
 import { useI18n, type Key } from "../i18n";
 
@@ -18,14 +18,38 @@ function sample(mode: Mode): { heart_rate: number; oxygen: number } {
   }
 }
 
-type Ctx = { mode: Mode | null; last: { heart_rate: number; oxygen: number } | null; connect: (m: Mode) => void; disconnect: () => void };
-const WatchCtx = createContext<Ctx>({ mode: null, last: null, connect: () => {}, disconnect: () => {} });
+type Ctx = { mode: Mode | null; last: { heart_rate: number; oxygen: number } | null; connect: (m: Mode) => void; disconnect: () => void;
+  queued: number };
+const WatchCtx = createContext<Ctx>({ mode: null, last: null, connect: () => {}, disconnect: () => {}, queued: 0 });
+
+// Phase F: readings taken while offline are kept on the phone (with their real time) and sent when back online
+type Queued = { heart_rate: number; oxygen: number; measured_at: string; event?: "fall" };
+const QUEUE = "maganty_watch_queue";
+const MAX_QUEUE = 500;
 export const useWatch = () => useContext(WatchCtx);
 
 export function WatchProvider({ enabled, children }: { enabled: boolean; children: ReactNode }) {
   const [mode, setMode] = useState<Mode | null>(() => (enabled ? loadJSON<Mode | null>("maganty_watch_mode", null) : null));
   const [last, setLast] = useState<{ heart_rate: number; oxygen: number } | null>(null);
   const fallSent = useRef(false);
+  const [queued, setQueued] = useState(() => loadJSON<Queued[]>(QUEUE, []).length);
+  const flushing = useRef(false);
+
+  const flush = async () => {  // oldest first; stop at the first failure (still offline)
+    if (flushing.current) return;
+    flushing.current = true;
+    try {
+      let q = loadJSON<Queued[]>(QUEUE, []);
+      while (q.length) {
+        try { await api("/readings", { method: "POST", body: q[0] }); }
+        catch (e) { if (e instanceof ApiError && e.status === 0) break; }  // other errors (e.g. too old): drop it
+        q = q.slice(1);
+        save(QUEUE, q.length ? JSON.stringify(q) : null);
+        setQueued(q.length);
+      }
+    } finally { flushing.current = false; }
+  };
+  useEffect(() => onOnlineChange((on) => { if (on) flush(); }), []);  // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!enabled || !mode) return;
@@ -34,7 +58,19 @@ export function WatchProvider({ enabled, children }: { enabled: boolean; childre
       const r = sample(mode);
       const fall = mode === "fall" && !fallSent.current;  // one fall event, then normal readings
       fallSent.current = fallSent.current || fall;
-      try { await api("/readings", { method: "POST", body: { ...r, ...(fall ? { event: "fall" } : {}) } }); setLast(r); } catch { /* offline banner */ }
+      const body = { ...r, ...(fall ? { event: "fall" as const } : {}) };
+      try {
+        const res = await api<{ remeasure?: boolean }>("/readings", { method: "POST", body });
+        setLast(r);
+        if (loadJSON<Queued[]>(QUEUE, []).length) flush();
+        if (res.remeasure) window.setTimeout(send, 1500);  // an odd value: measure again right away
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 0) {  // offline: keep it with its real time
+          const q = [...loadJSON<Queued[]>(QUEUE, []), { ...body, measured_at: new Date().toISOString() }].slice(-MAX_QUEUE);
+          save(QUEUE, JSON.stringify(q));
+          setQueued(q.length);
+        }
+      }
     };
     send();
     const id = window.setInterval(send, INTERVAL_MS);
@@ -43,7 +79,7 @@ export function WatchProvider({ enabled, children }: { enabled: boolean; childre
 
   const connect = (m: Mode) => { setMode(m); save("maganty_watch_mode", JSON.stringify(m)); };
   const disconnect = () => { setMode(null); save("maganty_watch_mode", null); };
-  return <WatchCtx.Provider value={{ mode: enabled ? mode : null, last, connect, disconnect }}>{children}</WatchCtx.Provider>;
+  return <WatchCtx.Provider value={{ mode: enabled ? mode : null, last, connect, disconnect, queued }}>{children}</WatchCtx.Provider>;
 }
 
 export function WatchScreen() {

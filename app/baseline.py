@@ -18,7 +18,7 @@ async def personal_baseline(session: AsyncSession, user_id: int) -> dict | None:
     s, now = get_settings(), clock.now()
     rows = (await session.execute(select(Reading.heart_rate, Reading.oxygen).where(
         Reading.user_id == user_id,
-        Reading.time >= now - timedelta(days=s.baseline_days),
+        Reading.time >= now - timedelta(days=s.baseline_days), Reading.implausible.is_(False),
         Reading.time < now - timedelta(minutes=10)))).all()
     normal = [(hr, ox) for hr, ox in rows if s.hr_low <= hr <= s.hr_high and ox >= s.spo2_low]
     if len(normal) < s.baseline_min_readings:

@@ -5,7 +5,7 @@ from datetime import timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import clock, i18n, links, notify
+from . import clock, i18n, links, notify, reminders
 from .agent import orchestrator as orch
 from .config import get_settings
 from .models import (
@@ -91,7 +91,10 @@ async def patient_state(session: AsyncSession, user: User) -> dict:
            # phase C: who will be alerted (accepted only, priority order) and whether we last saw them reachable
            "caregiver_status": [{"name": c.name, "relationship": l.relationship_label, **links.reachability(c)}
                                 for c, l in accepted],
-           "doctor_requests": len(pending_doctors)}
+           "doctor_requests": len(pending_doctors),
+           # phase F: reminders due now, and "measuring again" after an implausible value
+           "reminders": await reminders.active(session, user.user_id, now),
+           "remeasure": bool(latest and latest.implausible and now - clock.aware(latest.time) < timedelta(seconds=s.remeasure_window_seconds))}
     if alert:
         q = orch._pending(alert)
         answered = [x for x in alert.questions if x.answer is not None]
@@ -99,7 +102,10 @@ async def patient_state(session: AsyncSession, user: User) -> dict:
             "alert_id": alert.alert_id, "state": alert.state.value, "outcome": alert.outcome.value if alert.outcome else None,
             "trigger_source": alert.trigger_source,
             "acknowledged_by": sorted({names.get(r.caregiver_id, "") for a in alert.actions for r in a.replies
-                                       if r.kind.value == "acknowledged"} - {""}),
+                                       if r.kind.value in ("acknowledged", "on_my_way")} - {""}),
+            "on_the_way": sorted({names.get(r.caregiver_id, "") for a in alert.actions for r in a.replies
+                                  if r.kind.value == "on_my_way"} - {""}),
+            "reasons": notify.reason_keys(alert),  # phase F: "why?" on the result screen
             "stop_reason": alert.stop_reason.value if alert.stop_reason else None,
             "uncertain": alert.uncertain, "escalated": alert.escalated, "message": i18n.relocalize(alert.patient_message, lang),
             "seconds_left": (max(0, int((clock.aware(alert.deadline_at) - now).total_seconds()))
@@ -166,6 +172,9 @@ async def caregiver_alert_view(session: AsyncSession, alert: Alert, caregiver_id
                       "map_url": f"https://maps.google.com/?q={alert.latitude},{alert.longitude}"} if share_loc else None),
         "shared": {"location": share_loc, "medical_context": share_med},
         "next_step": next_step_text(alert, patient),
+        # phase F: the patient's separate emergency contact (e.g. a neighbour without the app)
+        "emergency_contact": ({"name": setting.emergency_contact_name, "phone": setting.emergency_contact_phone}
+                              if setting and setting.emergency_contact_phone else None),
         "guidance_status": "pending clinical review",
         "reasons": notify.reason_keys(alert),
         "outcome": alert.outcome.value if alert.outcome else None,
@@ -176,8 +185,10 @@ async def caregiver_alert_view(session: AsyncSession, alert: Alert, caregiver_id
         "call_status": next((a.status.value for a in alert.actions if a.tool == Tool.place_call), None),
         "state": alert.state.value,
         "status": ({"value": my_action.status.value, "label": STATUS_LABEL[my_action.status],
-                    "acknowledged_by_me": any(rp.caregiver_id == caregiver_id and rp.kind.value == "acknowledged"
-                                              for rp in my_action.replies)} if my_action else None),
+                    "acknowledged_by_me": any(rp.caregiver_id == caregiver_id and rp.kind.value in ("acknowledged", "on_my_way")
+                                              for rp in my_action.replies),
+                    "on_my_way_by_me": any(rp.caregiver_id == caregiver_id and rp.kind.value == "on_my_way"
+                                           for rp in my_action.replies)} if my_action else None),
         "action_id": my_action.action_id if my_action else None,
     }
 

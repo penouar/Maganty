@@ -139,13 +139,14 @@ class RichMockModel:
             f.add("spo2_low")
         if facts.time_of_day:
             f.add(facts.time_of_day)
-        meds = [p["item"] for p in facts.medical_plan if p["type"] == "medicine"]
-        rules = " ".join(p["item"] for p in facts.medical_plan if p["type"] == "restriction")
+        meds = [p for p in facts.medical_plan if p["type"] == "medicine"]
+        rules = " ".join(p["item"] for p in facts.medical_plan if p["type"] in ("restriction", "activity_avoid", "food_avoid"))
         if meds:
             f.add("has_med")
-            if any(_MORNING.search(m) for m in meds):
+            hours = [int(t[:2]) for p in meds for t in p.get("times", [])]
+            if any(_MORNING.search(p["item"]) for p in meds) or any(h < 12 for h in hours):
                 f.add("morning_med")
-            if any(_EVENING.search(m) for m in meds):
+            if any(_EVENING.search(p["item"]) for p in meds) or any(h >= 17 for h in hours):
                 f.add("evening_med")
         if _EXERCISE.search(rules):
             f.add("restrict_exercise")

@@ -10,7 +10,7 @@ export type View =
   | { kind: "cancel"; a: PatientAlert }
   | { kind: "calling"; a: PatientAlert }
   | { kind: "result"; a: PatientAlert; r: Result };
-export type Result = "come" | "called" | "callFail" | "noCall" | "stopped" | "cancelled" | "fine" | "doc" | "declined" | "msg";
+export type Result = "onway" | "come" | "called" | "callFail" | "noCall" | "stopped" | "cancelled" | "fine" | "doc" | "declined" | "msg";
 
 /** Which screen the patient sees. The server is the source of truth; this only maps its state to a screen. */
 export function patientView(S: PatientState | null, dismissed: Set<string>): View {
@@ -27,7 +27,8 @@ export function patientView(S: PatientState | null, dismissed: Set<string>): Vie
   const call = acts.find((x) => x.tool === "place_call");
   const cg = acts.find((x) => x.tool === "send_caregiver_alert");
   let r: Result = "msg";
-  if (a.acknowledged_by?.length) r = "come";
+  if (a.on_the_way?.length) r = "onway";
+  else if (a.acknowledged_by?.length) r = "come";
   else if (a.outcome === "emergency") {
     // no call consent: caregivers were alerted in the app and nobody called 15 - say so plainly
     const alerted = acts.some((x) => x.tool === "send_caregiver_alert" && x.caregivers_notified > 0 && x.status !== "cancelled");
@@ -43,6 +44,7 @@ type T = (k: Key, v?: Vars) => string;
 export function resultText(v: Extract<View, { kind: "result" }>, t: T, names: (l: string[]) => string): [string, string] {
   const a = v.a;
   switch (v.r) {
+    case "onway": return [t(a.on_the_way.length > 1 ? "onWayMany" : "onWay", { c: names(a.on_the_way) }), t("onWayS")];
     case "come": return [t(a.acknowledged_by.length > 1 ? "comeMany" : "come", { c: names(a.acknowledged_by) }), t("comeS")];
     case "called": return [t("called"), t("calledS")];
     case "callFail": return [t("callFail"), t("callFailS")];

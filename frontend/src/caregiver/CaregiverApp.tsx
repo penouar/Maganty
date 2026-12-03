@@ -17,6 +17,8 @@ const Account = lazy(() => import("../pages/Account"));
 function noteText(n: Notification, t: (k: Key, v?: Record<string, string | number>) => string): [string, string] {
   const d = n.data || {}, p = d.patient || "";
   if (n.kind === "invitation") return [t("nInvite", { p }), t("nInviteB")];
+  if (n.kind === "missed_medicine") return [t("nMissed", { p }), t("nMissedB")];
+  if (n.kind === "test") return [t("testTitle"), t("testSent")];
   const title = d.category === "call_failed" ? t("nFail", { p }) : d.category === "emergency" ? t("nEm", { p }) : t("nAtt", { p });
   if (d.category === "call_failed") return [title, t("nFailB")];
   const body = (d.reasons || []).map((k) => t(`r_${k}` as Key)).join(", ");
@@ -375,6 +377,15 @@ function PopUp({ n, t, onOpen, onLater }: { n: Notification; t: (k: Key, v?: Rec
 
 function AlertDetail({ d, busy, onConfirm, onClose }: { d: CaregiverAlert; busy: boolean; onConfirm: () => void; onClose: () => void }) {
   const { t } = useI18n();
+  const [onWay, setOnWay] = useState(false);
+  const goOnWay = async () => {
+    setOnWay(true);
+    try { await api(`/caregiver/alerts/${d.alert_id}/on-my-way`, { method: "POST" }); } catch { setOnWay(false); }
+  };
+  const ec = d.emergency_contact && (
+    <div className="card"><h2>{t("ecCaregiver")}</h2>
+      <p>{d.emergency_contact.name} · <a href={`tel:${d.emergency_contact.phone}`} dir="ltr">{d.emergency_contact.phone}</a></p></div>
+  );
   const cd = useCountdown(d.seconds_left, `c${d.alert_id}`);
   const st = d.status, mine = !!st?.acknowledged_by_me, p = d.patient.name;
   const callBtn = <a className="btn block" href={`tel:${d.patient.phone}`}>📞 {t("cCallP", { p })}</a>;
@@ -399,7 +410,10 @@ function AlertDetail({ d, busy, onConfirm, onClose }: { d: CaregiverAlert; busy:
     return (
       <>
         <StatusCircle tone="green" icon="✓" label={t("cCome")} sub={t("cComeS", { p })} />
-        {callBtn}
+        {st?.on_my_way_by_me || onWay
+          ? <p className="notice info" role="status">🚗 {t("cOnWayDone")}</p>
+          : <button type="button" className="btn big primary" onClick={goOnWay}>🚗 {t("cOnWay")}</button>}
+        {callBtn}{ec}
         {d.state === "closed" && <button type="button" className="btn block" onClick={onClose}>{t("okb")}</button>}
       </>
     );
@@ -410,7 +424,7 @@ function AlertDetail({ d, busy, onConfirm, onClose }: { d: CaregiverAlert; busy:
         <h1 className="status-title" style={{ color: "var(--red)" }}>{d.state === "calling" ? t("cCalling", { p }) : t("cAl", { p })}</h1>
         {cd && <div className="timer" role="timer"><span>{t("cd")}</span><span>{cd.left}s</span></div>}
         {st && <button type="button" className={`btn big danger ${busy ? "busy" : ""}`} disabled={busy} onClick={onConfirm}>{t("cGo")}</button>}
-        {callBtn}{guide}{why}{loc}
+        {callBtn}{guide}{why}{loc}{ec}
       </>
     );
   }

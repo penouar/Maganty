@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import clock
 from .models import (
-    AccessLog, Action, Alert, AlertFeedback, AlertState, Approval, Outcome, StopReason, CaregiverLink, CaregiverReply, DoctorLink, ItemType, MedicalPlan, ModelCall, MonitoringPause, Notification,
+    AccessLog, Action, Alert, AlertFeedback, AlertState, Appointment, Approval, Reminder, Outcome, StopReason, CaregiverLink, CaregiverReply, DoctorLink, ItemType, MedicalPlan, ModelCall, MonitoringPause, Notification,
     PatientSetting, QuestionAnswer, Reading, Role, User,
 )
 from .providers import SimulatedProvider
@@ -36,15 +36,16 @@ PROFILES = [
         baseline=(50, 98), meds=[], rules=["Trains for sport 5 days a week"], alerts=[])),
     ("fatima@maganty.demo", "Fatima", "+212600000012", "darija", "fatima", dict(
         baseline=(64, 96), meds=["Bisoprolol 2.5 mg (morning)", "Amlodipine 5 mg (evening)"], rules=["Low-salt diet"],
-        alerts=[(6, "need_doctor", "watch", 124, 96)])),
+        alerts=[(6, "need_doctor", "watch", 124, 96)], appointments=[(1, "Cardiology check-up", "CHU Ibn Rochd")])),
     ("nadia@maganty.demo", "Nadia", "+212600000013", "en", "nadia", dict(
         baseline=(76, 98), meds=[], rules=["Limit coffee"],
         alerts=[(1, "false_alarm", "watch", 128, 98), (3, "false_alarm", "manual", 96, 98), (5, "false_alarm", "watch", 125, 97)])),
     ("omar@maganty.demo", "Omar", "+212600000014", "ar", "omar", dict(
         baseline=(70, 96), meds=["Aspirin 75 mg (morning)", "Atorvastatin 20 mg (evening)"], rules=["Avoid heavy effort"],
-        alerts=[(2, "emergency", "watch", 145, 95)])),
+        alerts=[(2, "emergency", "watch", 145, 95)], appointments=[(3, "Follow-up after the emergency", "Clinique Atlas")])),
     ("khadija@maganty.demo", "Khadija", "+212600000015", "darija", "khadija", dict(
-        baseline=(74, 97), meds=["Ramipril 5 mg (morning)", "Metformin 500 mg (evening)"], rules=[], alerts=[])),
+        baseline=(74, 97), meds=["Ramipril 5 mg (morning)", "Metformin 500 mg (evening)"], rules=[], alerts=[],
+        doses=[(28, "taken"), (16, "missed"), (2, "missed")])),
     ("rachid@maganty.demo", "Rachid", "+212600000016", "fr", "rachid", dict(
         baseline=(80, 94), meds=["Salbutamol inhaler (when needed)"], rules=["No smoking"],
         alerts=[(4, "notify_caregiver", "watch", 88, 90)])),
@@ -107,8 +108,15 @@ def _setup_profile(session: AsyncSession, u: dict[str, User], email: str) -> Non
                                language=p.language, share_location=True, share_medical_context=True, emergency_number="15"))
     if "samir@maganty.demo" in u:
         session.add(_link(p, u["samir@maganty.demo"], "child", 0))
-    for m in prof["meds"]:
-        session.add(MedicalPlan(user_id=p.user_id, item_type=ItemType.medicine, item=m))
+    for m in prof["meds"]:  # "Name 5 mg (morning)" -> item, dose, reminder time
+        name, _, rest = m.partition(" ")
+        times = ",".join(t for k, t in (("morning", "08:00"), ("evening", "20:00")) if k in m) or None
+        session.add(MedicalPlan(user_id=p.user_id, item_type=ItemType.medicine, item=name, dose=rest or None, times=times))
+    for when_days, title, place in prof.get("appointments", []):
+        session.add(Appointment(user_id=p.user_id, title=title, place=place, at=clock.now() + timedelta(days=when_days)))
+    for hours_ago, status in prof.get("doses", []):  # medicine log (adherence)
+        session.add(Reminder(user_id=p.user_id, kind="medicine", ref_id=0, title="Ramipril - 5 mg (morning)",
+                             due_at=clock.now() - timedelta(hours=hours_ago), status=status, caregivers_notified=True))
     for r in prof["rules"]:
         session.add(MedicalPlan(user_id=p.user_id, item_type=ItemType.restriction, item=r))
     if prof["baseline"]:
@@ -143,7 +151,9 @@ def _setup_aalia(session: AsyncSession, u: dict[str, User]) -> None:
                      _link(aalia, u["samir@maganty.demo"], "child", 1, share_history=False),
                      DoctorLink(patient_id=aalia.user_id, doctor_id=u["karim@maganty.demo"].user_id, status="accepted",
                                 created_at=real_now(), responded_at=real_now()),
-                     MedicalPlan(user_id=aalia.user_id, item_type=ItemType.medicine, item="Bisoprolol 5 mg (morning)"),
+                     MedicalPlan(user_id=aalia.user_id, item_type=ItemType.medicine, item="Bisoprolol", dose="5 mg (morning)",
+                                 times="08:00"),
+                     MedicalPlan(user_id=aalia.user_id, item_type=ItemType.food_avoid, item="Salty food"),
                      MedicalPlan(user_id=aalia.user_id, item_type=ItemType.restriction, item="Avoid heavy exercise"),
                      Reading(user_id=aalia.user_id, heart_rate=72, oxygen=97, latitude=33.5731, longitude=-7.5898,
                              time=clock.now() - timedelta(hours=1))])
@@ -163,7 +173,8 @@ def _setup_youssef(session: AsyncSession, u: dict[str, User]) -> None:
                      # Dr. Karim asked for access; Youssef has not answered yet
                      DoctorLink(patient_id=y.user_id, doctor_id=u["karim@maganty.demo"].user_id, status="pending",
                                 created_at=real_now()),
-                     MedicalPlan(user_id=y.user_id, item_type=ItemType.medicine, item="Amlodipine 5 mg (evening)"),
+                     MedicalPlan(user_id=y.user_id, item_type=ItemType.medicine, item="Amlodipine", dose="5 mg (evening)",
+                                 times="20:00"),
                      Reading(user_id=y.user_id, heart_rate=66, oxygen=98, time=clock.now() - timedelta(hours=2))])
 
 
@@ -171,7 +182,7 @@ async def reset_demo(session: AsyncSession) -> None:
     """Fresh demo: delete every alert, reading and message; restore the demo patients' setup.
     Accounts (patients, caregivers, doctors) are kept."""
     for model in (ModelCall, Notification, CaregiverReply, Approval, Action, QuestionAnswer, AlertFeedback, AccessLog, Alert, Reading,
-                  MonitoringPause):
+                  MonitoringPause, Reminder):
         await session.execute(delete(model))
     clock.reset()
     SimulatedProvider.reset()
@@ -181,7 +192,7 @@ async def reset_demo(session: AsyncSession) -> None:
     emails = [e for e, _, role, _, _, _ in DEMO_ACCOUNTS if role == Role.patient and e in users]
     for p in (users[e] for e in emails):
         for model, col in ((CaregiverLink, CaregiverLink.patient_id), (DoctorLink, DoctorLink.patient_id),
-                           (MedicalPlan, MedicalPlan.user_id),
+                           (MedicalPlan, MedicalPlan.user_id), (Appointment, Appointment.user_id),
                            (PatientSetting, PatientSetting.patient_id)):
             await session.execute(delete(model).where(col == p.user_id))
     await session.flush()

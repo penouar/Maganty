@@ -202,6 +202,35 @@ weight are placeholders marked *pending clinical review*. It only proposes; the 
   exact answers). `MODEL_PROVIDER=anthropic` + `ANTHROPIC_API_KEY` switches to the real model - unchanged, disabled
   by default.
 
+## Health features (phase F)
+Every delay, count and limit below is a configurable placeholder marked *pending clinical review* (`app/config.py`).
+* **Personal baseline**: the median of the patient's normal readings over 14 days (`app/baseline.py`); shown as
+  "your usual" on the History chart and given to the model. Implausible readings never count.
+* **Health plan** (Plan tab; an approved doctor edits the same plan): medicines with a dose and reminder times,
+  foods to eat, foods to avoid, activities to avoid, other restrictions, and **appointments**.
+* **Reminders** (the scheduler checks every 30 s): each medicine time shows a card on the home screen - *Taken* or
+  *Later* (30 min). Not confirmed within 60 min → **missed**; **2 missed doses in a row → the accepted caregivers get
+  an in-app notification** (normal priority: not an emergency). Restrictions / foods / activities to avoid: one
+  reminder a day (09:00). Appointments: 24 h and 2 h before, then "did you go?". Today's adherence and the last
+  appointment feed the model's facts (`medicine_taken_today`, `appointment_attended`). Times are the times on the
+  **patient's phone**: the app reports its UTC offset (time-zone databases disagree, e.g. for Morocco).
+* **Re-measure**: an implausible value (heart rate < 30 or > 220, SpO₂ < 70 %, or a jump of more than 60 bpm in
+  15 s) shows "measuring again" and starts nothing; **a second odd value within 60 s starts the check-in anyway**, so
+  a real emergency is never ignored twice. Odd values are excluded from the baseline and the trend.
+* **Offline**: the red "No connection" banner is always visible; the watch keeps readings on the phone with their
+  real time and sends them when back online (older than 2 min: stored for the history, not acted on). The
+  **emergency button still works offline**: a full-screen countdown, then a simulated call to 15 *from the phone*; as
+  soon as the connection is back the server is told, so the caregivers are alerted (with the usual cancel window).
+* **Separate emergency contact** (Settings): e.g. a neighbour without the app - given to the (simulated) emergency
+  call and shown to caregivers on the alert.
+* **Privacy controls** (Settings): share location / medicines with caregivers (each caregiver can be limited further),
+  "who saw my data", download my data, delete my account.
+* **Explainability**: "Why?" on the patient's result screen (the reasons), "why did the app decide this?" in History,
+  "Why you're alerted" on the caregiver's alert.
+* **"I'm on my way"**: after "I'm coming", a caregiver can say they left; the patient sees "Samira is on the way".
+* Also from earlier phases: alert history + trend chart (D), fall detection as a trigger (A), accessibility modes -
+  text size, high contrast, volume (D).
+
 ## Notifications (phase 1: in-app, no SMS)
 Caregiver alerts, emergency alerts and "the emergency call failed" are **in-app notifications** (`app/notify.py`),
 stored per user in `notifications` and pushed live over **Server-Sent Events** (`GET /api/notifications/stream?ticket=`),

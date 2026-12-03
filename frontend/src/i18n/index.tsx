@@ -3,12 +3,14 @@ import { STRINGS as BASE } from "./strings";
 import { ACCOUNT_STRINGS as ACC } from "./accounts";
 import { LINK_STRINGS as LNK } from "./links";
 import { NAV_STRINGS as NAV } from "./nav";
+import { HEALTH_STRINGS as HEA } from "./health";
 import { load, save } from "../lib/storage";
 
 export type Lang = "darija" | "ar" | "fr" | "en";
 const STRINGS = {
-  en: { ...BASE.en, ...ACC.en, ...LNK.en, ...NAV.en }, fr: { ...BASE.fr, ...ACC.fr, ...LNK.fr, ...NAV.fr },
-  darija: { ...BASE.darija, ...ACC.darija, ...LNK.darija, ...NAV.darija }, ar: { ...BASE.ar, ...ACC.ar, ...LNK.ar, ...NAV.ar },
+  en: { ...BASE.en, ...ACC.en, ...LNK.en, ...NAV.en, ...HEA.en }, fr: { ...BASE.fr, ...ACC.fr, ...LNK.fr, ...NAV.fr, ...HEA.fr },
+  darija: { ...BASE.darija, ...ACC.darija, ...LNK.darija, ...NAV.darija, ...HEA.darija },
+  ar: { ...BASE.ar, ...ACC.ar, ...LNK.ar, ...NAV.ar, ...HEA.ar },
 };
 export type Key = keyof typeof STRINGS.en;
 export type Vars = Record<string, string | number>;

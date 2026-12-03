@@ -20,6 +20,16 @@ def reading_reason(hr: int, spo2: int, s: Settings) -> str | None:
     return None
 
 
+def implausible(hr: int, spo2: int, previous: Reading | None, at: datetime, s: Settings) -> bool:
+    """Phase F: a value the watch probably mis-measured (loose strap, movement). PENDING CLINICAL REVIEW: the limits
+    are placeholders. It is measured again; a second odd reading starts the check-in anyway (never ignored twice)."""
+    if hr < s.implausible_hr_low or hr > s.implausible_hr_high or spo2 < s.implausible_spo2:
+        return True
+    if previous is not None and abs((at - clock.aware(previous.time)).total_seconds()) < 15:
+        return abs(hr - previous.heart_rate) > s.implausible_jump_bpm
+    return False
+
+
 def should_trigger(recent: list[Reading], latest: Reading, now: datetime, s: Settings) -> bool:
     """FR1: SpO2 below threshold triggers immediately; heart rate must stay out of
     range for `hr_sustain_seconds`. `recent` = the patient's recent readings, oldest first,

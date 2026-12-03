@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
@@ -130,6 +131,9 @@ class SettingsIn(BaseModel):
     share_location: bool | None = None
     share_medical_context: bool | None = None
     emergency_number: str | None = Field(default=None, max_length=32)
+    emergency_contact_name: str | None = Field(default=None, max_length=120)
+    emergency_contact_phone: str | None = Field(default=None, max_length=32)
+    utc_offset_minutes: int | None = Field(default=None, ge=-840, le=840)  # the app reports its device offset
 
 
 RELATIONSHIPS = ("child", "spouse", "parent", "sibling", "grandchild", "friend", "neighbour", "other")
@@ -165,6 +169,29 @@ class DoctorRequestIn(BaseModel):
 class PlanItemIn(BaseModel):
     item_type: ItemType
     item: str = Field(min_length=1, max_length=200)
+    dose: str | None = Field(default=None, max_length=80)
+    times: list[str] = Field(default_factory=list, max_length=6)  # medicine reminder times, local "HH:MM"
+    notes: str | None = Field(default=None, max_length=200)
+
+    @field_validator("times")
+    @classmethod
+    def _times(cls, v: list[str]) -> list[str]:
+        import re
+        for t in v:
+            if not re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", t):
+                raise ValueError("times must be HH:MM")
+        return sorted(set(v))
+
+
+class AppointmentIn(BaseModel):
+    title: str = Field(min_length=1, max_length=120)
+    at: datetime
+    place: str | None = Field(default=None, max_length=120)
+    notes: str | None = Field(default=None, max_length=200)
+
+
+class ReminderIn(BaseModel):
+    action: Literal["taken", "later", "seen", "yes", "no"]
 
 
 class ReadingIn(BaseModel):
@@ -173,6 +200,7 @@ class ReadingIn(BaseModel):
     latitude: float | None = Field(default=None, ge=-90, le=90)
     longitude: float | None = Field(default=None, ge=-180, le=180)
     event: Literal["fall"] | None = None  # the watch detected a fall: start a check-in at once
+    measured_at: datetime | None = None  # phase F: kept on the phone while offline, sent later (original time)
 
 
 class SimReadingIn(ReadingIn):

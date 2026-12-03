@@ -130,6 +130,22 @@ async def alert_details(alert_id: int, cg: User = Depends(current_caregiver), se
     return await views.caregiver_alert_view(session, alert, cg.user_id)
 
 
+@router.post("/alerts/{alert_id}/on-my-way")
+async def on_my_way(alert_id: int, cg: User = Depends(current_caregiver), session: AsyncSession = Depends(get_session)):
+    """Phase F: "I'm on my way" - after (or together with) "I'm coming"; the patient sees who is on the way."""
+    alert = await _visible(session, alert_id, cg)
+    action = next((a for a in alert.actions if a.tool == Tool.send_caregiver_alert
+                   and any(n.user_id == cg.user_id for n in a.notifications)), None)
+    if not action:
+        raise HTTPException(404, "No notification to answer")
+    await orch.caregiver_event(session, action, cg.user_id, ReplyKind.acknowledged)
+    alert = await orch.load_alert(session, alert_id)
+    action = next(a for a in alert.actions if a.action_id == action.action_id)
+    await orch.caregiver_event(session, action, cg.user_id, ReplyKind.on_my_way)
+    alert = await orch.load_alert(session, alert_id)
+    return await views.caregiver_alert_view(session, alert, cg.user_id)
+
+
 @router.post("/alerts/{alert_id}/confirm")
 async def confirm(alert_id: int, cg: User = Depends(current_caregiver), session: AsyncSession = Depends(get_session)):
     """First confirmation = 'notification received'. One caregiver is enough to stop the 2-minute countdown."""

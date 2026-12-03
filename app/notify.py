@@ -119,6 +119,18 @@ async def notify_invitation(session: AsyncSession, caregiver: User, patient: Use
                                "relationship": link.relationship_label})
 
 
+async def notify_missed_medicine(session: AsyncSession, patient: User, titles: list[str]) -> int:
+    """Phase F: repeated missed doses -> the accepted caregivers are told in the app (normal priority)."""
+    count = 0
+    for cg in await caregivers_of(session, patient.user_id):
+        await _create(session, cg.user_id, kind="missed_medicine", title=f"{patient.name} missed medicine doses",
+                      body=f"{patient.name} did not confirm {len(titles)} medicine doses in a row. You may want to check in.",
+                      priority="normal", alert=None, action=None,
+                      data={"patient": patient.name, "category": "missed_medicine", "count": len(titles)})
+        count += 1
+    return count
+
+
 async def notify_call_failed(session: AsyncSession, alert: Alert) -> int:
     """NFR2 fallback: the emergency call failed after every try -> high-priority notification to all caregivers."""
     name = alert.patient.name

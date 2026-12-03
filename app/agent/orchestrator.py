@@ -467,13 +467,14 @@ async def caregiver_event(session: AsyncSession, action: Action, caregiver_id: i
     alert = await load_alert(session, action.alert_id, lock=True)  # the scheduler may be escalating it right now
     if kind == ReplyKind.seen and any(r.caregiver_id == caregiver_id for r in action.replies):
         return
-    if kind == ReplyKind.acknowledged and any(
-            r.caregiver_id == caregiver_id and r.kind == ReplyKind.acknowledged for r in action.replies):
+    if kind in (ReplyKind.acknowledged, ReplyKind.on_my_way) and any(
+            r.caregiver_id == caregiver_id and r.kind == kind for r in action.replies):
         return
     reply = CaregiverReply(action_id=action.action_id, caregiver_id=caregiver_id, time=clock.now(), kind=kind)
     session.add(reply)
     action.replies.append(reply)
-    await notify.mark(session, caregiver_id, action.alert_id, seen=True, acknowledged=kind == ReplyKind.acknowledged)
+    await notify.mark(session, caregiver_id, action.alert_id, seen=True,
+                      acknowledged=kind in (ReplyKind.acknowledged, ReplyKind.on_my_way))
     refresh_status(action)
     if kind == ReplyKind.acknowledged and alert.state == AlertState.awaiting_caregiver:
         lang = await _lang(session, alert.user_id)

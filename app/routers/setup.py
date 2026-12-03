@@ -7,8 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db import get_session
 from ..models import AccessLog, Alert, CaregiverLink, DoctorLink, MedicalPlan, MonitoringPause, PatientSetting, Reading, Role, User
-from ..schemas import CodeInviteIn, InviteIn, LinkUpdateIn, MonitoringIn, OrderIn, PlanItemIn, SettingsIn
-from .. import clock, links, notify
+from ..schemas import AppointmentIn, CodeInviteIn, InviteIn, ReminderIn, LinkUpdateIn, MonitoringIn, OrderIn, PlanItemIn, SettingsIn
+from .. import clock, links, notify, plan, reminders
 from ..agent import orchestrator as orch
 from ..config import get_settings as get_app_settings
 from ..security import current_patient, limiter, real_now
@@ -20,7 +20,8 @@ def _settings_out(s: PatientSetting):
     return {"call_consent": s.call_consent, "consent_date": s.consent_date, "language": s.language,
             "consent_answered": s.consent_answered_at is not None,
             "share_location": s.share_location, "share_medical_context": s.share_medical_context,
-            "emergency_number": s.emergency_number}
+            "emergency_number": s.emergency_number,
+            "emergency_contact_name": s.emergency_contact_name, "emergency_contact_phone": s.emergency_contact_phone}
 
 
 @router.get("/settings")
@@ -256,22 +257,53 @@ async def remove_doctor(link_id: int, u: User = Depends(current_patient), sessio
 
 @router.get("/medical-plan")
 async def get_plan(u: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
-    rows = (await session.execute(select(MedicalPlan).where(MedicalPlan.user_id == u.user_id))).scalars().all()
-    return [{"plan_id": p.plan_id, "item_type": p.item_type.value, "item": p.item} for p in rows]
+    return await plan.items(session, u.user_id)
 
 
 @router.post("/medical-plan", status_code=201)
 async def add_plan(body: PlanItemIn, u: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
-    p = MedicalPlan(user_id=u.user_id, item_type=body.item_type, item=body.item)
-    session.add(p)
-    await session.commit()
-    return {"plan_id": p.plan_id, "item_type": p.item_type.value, "item": p.item}
+    return await plan.add_item(session, u.user_id, body)
 
 
 @router.delete("/medical-plan/{plan_id}", status_code=204)
 async def delete_plan(plan_id: int, u: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
-    await session.execute(delete(MedicalPlan).where(MedicalPlan.plan_id == plan_id, MedicalPlan.user_id == u.user_id))
+    await plan.delete_item(session, u.user_id, plan_id)
+
+
+@router.get("/appointments")
+async def get_appointments(u: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
+    return await plan.appointments(session, u.user_id)
+
+
+@router.post("/appointments", status_code=201)
+async def add_appointment(body: AppointmentIn, u: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
+    return await plan.add_appointment(session, u.user_id, body)
+
+
+@router.delete("/appointments/{appointment_id}", status_code=204)
+async def delete_appointment(appointment_id: int, u: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
+    await plan.delete_appointment(session, u.user_id, appointment_id)
+
+
+# ------------------------------------------------------------------ reminders (phase F)
+@router.get("/reminders")
+async def get_reminders(u: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
+    """Due now (home screen cards) and today's medicine log (Taken / Later / missed)."""
+    await reminders.generate_for(session, u.user_id, clock.now())
     await session.commit()
+    return {"active": await reminders.active(session, u.user_id), "today": await reminders.today_log(session, u.user_id)}
+
+
+@router.post("/reminders/{reminder_id}")
+async def answer_reminder(reminder_id: int, body: ReminderIn, u: User = Depends(current_patient),
+                          session: AsyncSession = Depends(get_session)):
+    try:
+        r = await reminders.respond(session, u, reminder_id, body.action)
+    except LookupError:
+        raise HTTPException(404, "Reminder not found")
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    return reminders.view(r)
 
 
 @router.put("/monitoring")

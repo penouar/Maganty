@@ -6,7 +6,7 @@ from datetime import timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import baseline, clock, i18n
+from .. import baseline, clock, i18n, reminders
 from ..config import get_settings
 from ..models import (
     Action, ActionStatus, Alert, AlertState, CaregiverLink, MedicalPlan,
@@ -49,10 +49,12 @@ def ask_patient(session: AsyncSession, alert: Alert, key: str | None, text: str 
     return qa
 
 
-def time_of_day(now) -> str:
+def time_of_day(now, tz=None) -> str:
     try:
-        from zoneinfo import ZoneInfo
-        hour = now.astimezone(ZoneInfo(get_settings().timezone)).hour
+        if tz is None:
+            from zoneinfo import ZoneInfo
+            tz = ZoneInfo(get_settings().timezone)
+        hour = now.astimezone(tz).hour
     except Exception:  # no tz database: fall back to UTC
         hour = now.hour
     return "night" if hour < 6 else "morning" if hour < 12 else "afternoon" if hour < 18 else "evening"
@@ -79,15 +81,16 @@ async def build_facts(session: AsyncSession, alert: Alert, lang: str, questions_
                           "seconds_ago": int((now - clock.aware(r.time)).total_seconds())} for r in readings],
         recent_alerts=[{"outcome": a.outcome.value, "hours_ago": round((now - clock.aware(a.time)).total_seconds() / 3600, 1)}
                        for a in alerts],
-        medical_plan=[{"type": p.item_type.value, "item": p.item} for p in plan],
+        medical_plan=[{"type": p.item_type.value, "item": " ".join(x for x in (p.item, p.dose) if x),
+                       **({"times": reminders.parse_times(p.times)} if p.times else {})} for p in plan],
         qa=[QA(q.key, q.question, q.answer) for q in alert.questions],
         language=lang,
         questions_left=questions_left,
         baseline=base,
         trend=trend,
-        time_of_day=time_of_day(now),
-        medicine_taken_today=None,   # phase 4: reminders / adherence log
-        appointment_attended=None,   # phase 4: appointments
+        time_of_day=time_of_day(now, await reminders.tz_for(session, alert.user_id)),
+        medicine_taken_today=await reminders.medicine_taken_today(session, alert.user_id, now),  # phase F
+        appointment_attended=await reminders.appointment_attended(session, alert.user_id, now),  # phase F
         seconds_left=max(0, int(s.max_check_in_seconds - elapsed)),
         seed=alert.alert_id,
         patient_seed=alert.user_id,
@@ -117,6 +120,8 @@ def call_message(patient: User, alert: Alert, setting: PatientSetting | None) ->
            f"Heart rate {r.heart_rate}, oxygen {r.oxygen} percent.")
     if setting and setting.share_location and alert.latitude is not None:
         msg += f" Location latitude {alert.latitude:.5f}, longitude {alert.longitude:.5f}."
+    if setting and setting.emergency_contact_phone:  # phase F: the separate emergency contact
+        msg += f" Emergency contact: {setting.emergency_contact_name or 'not named'}, {setting.emergency_contact_phone}."
     return msg + " This is an automated message."
 
 

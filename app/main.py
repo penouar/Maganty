@@ -8,7 +8,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select
 
-from . import clock
+from . import clock, reminders
 from .agent import orchestrator as orch
 from .config import get_settings
 from .db import get_engine, get_sessionmaker
@@ -23,7 +23,9 @@ log = logging.getLogger("maganty")
 
 async def scheduler_loop():
     """Every second: handle whatever deadline is due (15 s no-answer, 10 s cancel window,
-    2 min caregiver confirmation, call retries)."""
+    2 min caregiver confirmation, call retries). Every 30 s: reminders (phase F) - in their own session and
+    try block, so a reminder problem can never stop the safety deadlines."""
+    n = 0
     while True:
         try:
             async with get_sessionmaker()() as session:
@@ -32,6 +34,15 @@ async def scheduler_loop():
             raise
         except Exception:  # never let the safety loop die
             log.exception("scheduler tick failed")
+        if n % 30 == 0:
+            try:
+                async with get_sessionmaker()() as session:
+                    await reminders.sweep(session)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("reminder sweep failed")
+        n += 1
         await asyncio.sleep(1)
 
 

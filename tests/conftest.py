@@ -25,6 +25,7 @@ from app.seed import DEMO_PASSWORD, seed_demo
 
 @pytest_asyncio.fixture
 async def env():
+    clock.reset()  # before seeding: a previous test's fast-forward must not leak into the seeded timestamps
     await reset_engine()
     engine = get_engine()
     async with engine.begin() as conn:

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { api, ApiError } from "../lib/api";
+import { api, ApiError, onOnlineChange } from "../lib/api";
 import { usePoll } from "../lib/hooks";
 import { loadJSON, load, save } from "../lib/storage";
 import { speech } from "../lib/speech";
@@ -23,6 +23,9 @@ type Ctx = {
   voicePhase: VoicePhase;
   setVoicePhase: (p: VoicePhase) => void;
   setLanguage: (l: string) => Promise<void>;
+  /** Phase F: emergency button pressed while offline (local simulated call, sent to the server when back online). */
+  offlineSos: { phase: "countdown" | "called"; endsAt: number } | null;
+  cancelOfflineSos: () => void;
 };
 export type Action = "answer" | "voiceAnswer" | "stopQ" | "approve" | "cancel" | "sos" | "manual" | "pause" | "speaking";
 const PatientCtx = createContext<Ctx | null>(null);
@@ -43,6 +46,9 @@ export function PatientProvider({ children }: { children: ReactNode }) {
     sound: load("maganty_sound") !== "off", volume: Math.min(1, Math.max(0, Number(load("maganty_volume") ?? 1))),
   }));
   const busyRef = useRef(false);
+  const [offlineSos, setOfflineSos] = useState<Ctx["offlineSos"]>(null);
+  const offlineRef = useRef(offlineSos);
+  offlineRef.current = offlineSos;
   const langRef = useRef(lang);
   langRef.current = lang;
 
@@ -110,6 +116,9 @@ export function PatientProvider({ children }: { children: ReactNode }) {
       else if (name === "pause") await api("/me/monitoring", { method: "PUT", body: { paused: arg === "true" } });
       if (r && "alert" in r) setS(r);
     } catch (e) {
+      if (name === "sos" && e instanceof ApiError && e.status === 0) {
+        setOfflineSos({ phase: "countdown", endsAt: Date.now() + 10000 });  // no network: the phone takes over
+      }
       if (e instanceof ApiError && e.status !== 0 && e.status !== 401 && name !== "speaking") toast(e.status === 409 ? e.message : t("errGeneric"), "error");
     } finally {
       if (name !== "speaking") { busyRef.current = false; setBusy(false); }
@@ -117,12 +126,33 @@ export function PatientProvider({ children }: { children: ReactNode }) {
     if (name !== "speaking") await refresh();
   };
 
+  // offline emergency: after the 10 s the phone "calls" (simulated); once back online the server is told, so the
+  // caregivers are alerted and the normal emergency flow (with its own cancel window) runs
+  useEffect(() => {
+    if (offlineSos?.phase !== "countdown") return;
+    const id = window.setTimeout(() => setOfflineSos((s) => (s ? { ...s, phase: "called" } : s)), Math.max(0, offlineSos.endsAt - Date.now()));
+    return () => window.clearTimeout(id);
+  }, [offlineSos]);
+  useEffect(() => onOnlineChange(async (on) => {
+    if (!on || !offlineRef.current) return;
+    setOfflineSos(null);
+    try { await ensureReading(() => api("/alerts/sos", { method: "POST" })); toast(t("offlineSynced"), "warn"); await refresh(); }
+    catch { /* still offline: the banner shows it */ }
+  }), []);  // eslint-disable-line react-hooks/exhaustive-deps
+  const cancelOfflineSos = () => setOfflineSos(null);
+
+  // reminder times ("08:00") mean 08:00 on THIS phone: tell the server the device's offset (follows DST changes)
+  useEffect(() => {
+    api("/me/settings", { method: "PUT", body: { utc_offset_minutes: -new Date().getTimezoneOffset() } }).catch(() => {});
+  }, []);
+
   const setLanguage = async (l: string) => {
     try { await api("/me/settings", { method: "PUT", body: { language: l } }); await refresh(); } catch { /* shown by banner */ }
   };
 
   return (
-    <PatientCtx.Provider value={{ S, view, busy, prefs, setPrefs, act, dismiss, refresh, voicePhase, setVoicePhase, setLanguage }}>
+    <PatientCtx.Provider value={{ S, view, busy, prefs, setPrefs, act, dismiss, refresh, voicePhase, setVoicePhase, setLanguage,
+      offlineSos, cancelOfflineSos }}>
       {children}
     </PatientCtx.Provider>
   );

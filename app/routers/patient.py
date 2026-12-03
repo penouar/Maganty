@@ -10,7 +10,7 @@ from ..agent import orchestrator as orch
 from ..config import get_settings
 from ..db import get_session
 from ..models import Alert, AlertFeedback, AlertState, MonitoringPause, Reading, User
-from ..rules import reading_reason, should_trigger
+from ..rules import implausible, reading_reason, should_trigger
 from ..schemas import AnswerIn, ApproveIn, FeedbackIn, ReadingIn, SpeakingIn
 from ..security import current_patient
 
@@ -31,34 +31,56 @@ def _wrap(coro_exc):
 async def ingest_reading(session: AsyncSession, user: User, body: ReadingIn, *, backfill_seconds: int = 0):
     s = get_settings()
     now = clock.now()
+    # phase F: a reading kept on the phone while offline arrives later with its original time
+    measured = clock.aware(body.measured_at) if body.measured_at else now
+    if measured > now + timedelta(seconds=60) or measured < now - timedelta(hours=s.offline_max_hours):
+        raise HTTPException(422, "measured_at is in the future or too old")
+    stale = (now - measured).total_seconds() > s.stale_reading_seconds
     backfill = []
     if backfill_seconds:  # simulator fast-forward: pretend the abnormal value lasted that long
         for sec in range(backfill_seconds, 0, -5):
             backfill.append(Reading(user_id=user.user_id, heart_rate=body.heart_rate, oxygen=body.oxygen,
                                     time=now - timedelta(seconds=sec), latitude=body.latitude, longitude=body.longitude))
         session.add_all(backfill)
-    r = Reading(user_id=user.user_id, heart_rate=body.heart_rate, oxygen=body.oxygen, time=now,
-                latitude=body.latitude, longitude=body.longitude)
+    previous = (await session.execute(select(Reading).where(Reading.user_id == user.user_id, Reading.implausible.is_(False))
+                                      .order_by(Reading.time.desc()).limit(1))).scalar_one_or_none()
+    r = Reading(user_id=user.user_id, heart_rate=body.heart_rate, oxygen=body.oxygen, time=measured,
+                latitude=body.latitude, longitude=body.longitude, queued=body.measured_at is not None)
     session.add(r)
     await session.flush()
+    paused = await session.get(MonitoringPause, user.user_id) is not None
+    base = {"reading_id": r.reading_id, "abnormal_reason": reading_reason(r.heart_rate, r.oxygen, s), "triggered": False,
+            "alert_id": None, "paused": paused, "remeasure": False, "stale": stale}
+    if stale:  # sent late after being offline: kept for the history and the trend, too old to act on
+        await session.commit()
+        return base
+    force = False
+    if not backfill and body.event != "fall" and implausible(r.heart_rate, r.oxygen, previous, measured, s):
+        odd_before = (await session.execute(select(Reading.reading_id).where(
+            Reading.user_id == user.user_id, Reading.implausible.is_(True), Reading.reading_id != r.reading_id,
+            Reading.time >= measured - timedelta(seconds=s.remeasure_window_seconds)).limit(1))).first()
+        if odd_before is None:  # first odd value: measure again before doing anything
+            r.implausible = True
+            await session.commit()
+            return {**base, "remeasure": True}
+        force = True  # a second odd value in a row: do not wait any longer (cautious)
     if backfill:
         # "it already lasted N seconds" replaces whatever the simulator sent during those seconds
         # (otherwise a normal demo reading sent just before would break the sustained-HR check)
         recent = [*backfill, r]
     else:
         recent = list((await session.execute(select(Reading).where(
-            Reading.user_id == user.user_id, Reading.time >= now - timedelta(minutes=2)).order_by(Reading.time))).scalars().all())
+            Reading.user_id == user.user_id, Reading.implausible.is_(False),
+            Reading.time >= now - timedelta(minutes=2)).order_by(Reading.time))).scalars().all())
     triggered, alert = False, None
-    paused = await session.get(MonitoringPause, user.user_id) is not None
     if not paused and body.event == "fall":  # a fall starts a check-in at once (no 5-min cool-down)
         alert = await orch.start_check_in(session, user, r, "fall")
         triggered = alert is not None
-    elif not paused and should_trigger(recent, r, now, s):
+    elif not paused and (force or should_trigger(recent, r, now, s)):
         alert = await orch.start_check_in(session, user, r, "watch")
         triggered = alert is not None
     await session.commit()
-    return {"reading_id": r.reading_id, "abnormal_reason": reading_reason(r.heart_rate, r.oxygen, s),
-            "triggered": triggered, "alert_id": alert.alert_id if alert else None, "paused": paused}
+    return {**base, "triggered": triggered, "alert_id": alert.alert_id if alert else None}
 
 
 @router.post("/readings", status_code=201)
@@ -192,8 +214,8 @@ async def trend(days: int = 7, user: User = Depends(current_patient), session: A
     """Daily heart rate (min / average / max) and lowest oxygen for the last N days, plus the personal baseline."""
     days = max(1, min(days, 30))
     since = clock.now() - timedelta(days=days)
-    rows = (await session.execute(select(Reading).where(Reading.user_id == user.user_id, Reading.time >= since)
-                                  .order_by(Reading.time))).scalars().all()
+    rows = (await session.execute(select(Reading).where(Reading.user_id == user.user_id, Reading.time >= since,
+                                                        Reading.implausible.is_(False)).order_by(Reading.time))).scalars().all()
     by_day: dict[str, list[Reading]] = {}
     for r in rows:
         by_day.setdefault(clock.aware(r.time).date().isoformat(), []).append(r)

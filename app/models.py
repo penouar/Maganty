@@ -38,6 +38,10 @@ class Role(str, enum.Enum):
 class ItemType(str, enum.Enum):
     medicine = "medicine"
     restriction = "restriction"
+    # ADDED (phase F): a richer health plan
+    food_eat = "food_eat"
+    food_avoid = "food_avoid"
+    activity_avoid = "activity_avoid"
 
 
 class Outcome(str, enum.Enum):
@@ -96,6 +100,7 @@ class ApprovalDecision(str, enum.Enum):
 class ReplyKind(str, enum.Enum):
     seen = "seen"
     acknowledged = "acknowledged"
+    on_my_way = "on_my_way"  # ADDED (phase F): the caregiver left to go to the patient
 
 
 class User(Base):
@@ -137,6 +142,11 @@ class PatientSetting(Base):
     emergency_number: Mapped[str] = mapped_column(String(32), default="15")
     # ADDED (phase B): when the patient answered the call-consent question (yes OR no). None = never asked.
     consent_answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # ADDED (phase F): a separate emergency contact (e.g. a neighbour without the app), given to the emergency call
+    emergency_contact_name: Mapped[str | None] = mapped_column(String(120))
+    emergency_contact_phone: Mapped[str | None] = mapped_column(String(32))
+    # the patient's DEVICE offset from UTC in minutes (sent by the app): "08:00" means 08:00 on the patient's phone
+    utc_offset_minutes: Mapped[int | None] = mapped_column(Integer)
 
     patient: Mapped[User] = relationship(back_populates="setting")
 
@@ -193,6 +203,9 @@ class Reading(Base):
     time: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
     latitude: Mapped[float | None] = mapped_column(Float)  # ADDED (usability F07)
     longitude: Mapped[float | None] = mapped_column(Float)  # ADDED
+    # ADDED (phase F): an implausible value waits for a re-measure; queued = sent late after being offline
+    implausible: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    queued: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
 
 
 class MedicalPlan(Base):
@@ -201,6 +214,10 @@ class MedicalPlan(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"), index=True)
     item_type: Mapped[ItemType] = mapped_column(_enum(ItemType, "item_type"))
     item: Mapped[str] = mapped_column(String(200))
+    # ADDED (phase F): dose and reminder times ("08:00,20:00", local time) for medicines; free notes
+    dose: Mapped[str | None] = mapped_column(String(80))
+    times: Mapped[str | None] = mapped_column(String(60))
+    notes: Mapped[str | None] = mapped_column(String(200))
 
 
 class Alert(Base):
@@ -399,3 +416,32 @@ class AccessLog(Base):
     what: Mapped[str] = mapped_column(String(40))  # alert_details | history | record | plan_change
     alert_id: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Appointment(Base):
+    """ADDED (phase F): a medical appointment (added by the patient or an approved doctor)."""
+    __tablename__ = "appointments"
+    appointment_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"), index=True)
+    title: Mapped[str] = mapped_column(String(120))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    place: Mapped[str | None] = mapped_column(String(120))
+    notes: Mapped[str | None] = mapped_column(String(200))
+    attended: Mapped[bool | None] = mapped_column(Boolean)  # asked after the appointment
+
+
+class Reminder(Base):
+    """ADDED (phase F): one reminder shown to the patient - a medicine dose (Taken / Later; missed after a while),
+    a restriction of the day, an appointment, or "did you go to your appointment?"."""
+    __tablename__ = "reminders"
+    __table_args__ = (UniqueConstraint("user_id", "kind", "ref_id", "due_at"),)
+    reminder_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))  # medicine | restriction | appointment | attended
+    ref_id: Mapped[int] = mapped_column(Integer)  # plan_id or appointment_id
+    title: Mapped[str] = mapped_column(String(200))  # snapshot (the plan item may change later)
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    status: Mapped[str] = mapped_column(String(12), default="pending")  # pending|later|taken|missed|seen|yes|no
+    snooze_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    responded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    caregivers_notified: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")

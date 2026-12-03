@@ -66,6 +66,20 @@ class Settings(BaseSettings):
     false_alarm_cooldown_seconds: int = 300
     sse_heartbeat_seconds: int = 15
 
+    # Phase F - reminders (pending clinical review: how long before a dose counts as missed, when to tell caregivers)
+    reminder_missed_minutes: int = 60      # a dose not confirmed within this time (after "Later" too) is missed
+    reminder_snooze_minutes: int = 30      # "Later"
+    missed_doses_alert: int = 2            # this many missed doses in a row -> the caregivers are told (in-app)
+    restriction_reminder_time: str = "09:00"  # daily reminder of the plan's restrictions (local time)
+    # Phase F - implausible readings are measured again before anything happens (pending clinical review)
+    implausible_hr_low: int = 30
+    implausible_hr_high: int = 220
+    implausible_spo2: int = 70
+    implausible_jump_bpm: int = 60         # vs a reading less than 15 s earlier
+    remeasure_window_seconds: int = 60     # a second odd reading inside this window starts the check-in anyway
+    stale_reading_seconds: int = 120       # a reading sent late (offline queue) older than this is stored, not acted on
+    offline_max_hours: int = 24
+
 
     @field_validator("database_url")
     @classmethod

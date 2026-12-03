@@ -290,3 +290,17 @@ html[data-contrast="high"] .btn, html[data-contrast="high"] .input, html[data-co
 .trend svg { max-width: 100%; }
 .dev pre.json { white-space: pre-wrap; word-break: break-word; font-size: .8rem; background: var(--bg); padding: 8px; border-radius: 8px; max-height: 260px; overflow: auto; }
 .demo-more summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 700; }
+
+/* ------------------------------------------------------------ phase F: reminders, plan */
+.reminders { display: grid; gap: 10px; }
+.reminder { border-inline-start: 8px solid var(--accent); gap: 8px; }
+.reminder.medicine { border-inline-start-color: var(--green); }
+.reminder.restriction { border-inline-start-color: var(--amber); }
+.reminder b { font-size: var(--fs-body); }
+.chip.dose-taken { background: var(--green-soft); color: #14532d; }
+.chip.dose-missed { background: var(--red-soft); color: #7f1d1d; }
+.chip.dose-later, .chip.dose-pending { background: var(--amber-soft); color: #78350f; }
+.chips { gap: 8px; }
+.chips .chip { border: 0; cursor: pointer; min-height: 40px; }
+.why-card summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 700; }
+ul.list, ol.list { list-style: none; padding: 0; margin: 0; }

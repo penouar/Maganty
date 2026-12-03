@@ -7,13 +7,12 @@ import { api, ApiError } from "../lib/api";
 import { useSession } from "../lib/session";
 import type { HistoryItem } from "../lib/types";
 import { LangSelect, timeAgo, useToast } from "../components/ui";
+import { PlanManager } from "../patient/PlanManager";
 import { Field } from "../components/forms";
 
 const Account = lazy(() => import("../pages/Account"));
 
 type DocPatient = { link_id: number; status: "pending" | "accepted"; patient: { user_id: number; name: string; phone?: string } };
-type PlanItem = { plan_id: number; item_type: "medicine" | "restriction"; item: string };
-type Detail = { patient: { user_id: number; name: string; phone: string }; plan: PlanItem[]; history: HistoryItem[] };
 
 /** Doctor: ask a patient for access; once approved, edit the medical plan and read finished alerts.
  *  Doctors never receive live alerts (those go to the patient's caregivers). */
@@ -124,50 +123,12 @@ function Patients() {
   );
 }
 
-function useDetail(id: number) {
-  const [d, setD] = useState<Detail | null>(null);
-  const reload = useCallback(async () => { try { setD(await api<Detail>(`/doctor/patients/${id}`)); } catch { setD(null); } }, [id]);
-  useEffect(() => { reload(); }, [reload]);
-  return [d, reload] as const;
-}
-
 function PlanEditor({ id }: { id: number }) {
   const { t } = useI18n();
-  const [d, reload] = useDetail(id);
-  const [type, setType] = useState<PlanItem["item_type"]>("medicine");
-  const [text, setText] = useState("");
-  if (!d) return <p className="status-sub" role="status">{t("loading")}</p>;
-  const add = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!text.trim()) return;
-    try { await api(`/doctor/patients/${id}/plan`, { method: "POST", body: { item_type: type, item: text.trim() } }); setText(""); reload(); } catch { /* banner */ }
-  };
-  const remove = async (planId: number) => { try { await api(`/doctor/patients/${id}/plan/${planId}`, { method: "DELETE" }); reload(); } catch { /* banner */ } };
   return (
     <>
-      <h1 className="status-title">{t("planT")} · {d.patient.name}</h1>
-      <p className="hint" dir="ltr">{d.patient.phone}</p>
-      <section className="card" aria-labelledby="plan-h">
-        <h2 id="plan-h" className="sr-only">{t("planT")}</h2>
-        <ul className="list">
-          {d.plan.map((p) => (
-            <li key={p.plan_id} className="item row-between">
-              <span>{p.item_type === "medicine" ? "💊" : "⛔"} {p.item}</span>
-              <button type="button" className="btn" onClick={() => remove(p.plan_id)} aria-label={`${t("remove")} ${p.item}`}>{t("remove")}</button>
-            </li>
-          ))}
-        </ul>
-        <form onSubmit={add} className="stack" noValidate>
-          <div className="field">
-            <label htmlFor="doc-type">{t("medicine")} / {t("restriction")}</label>
-            <select id="doc-type" className="input" value={type} onChange={(e) => setType(e.target.value as PlanItem["item_type"])}>
-              <option value="medicine">{t("medicine")}</option><option value="restriction">{t("restriction")}</option>
-            </select>
-          </div>
-          <Field id="doc-item" label={type === "medicine" ? t("medicine") : t("restriction")} hint={t("itemPh")} value={text} onChange={setText} />
-          <button type="submit" className="btn primary">{t("addItem")}</button>
-        </form>
-      </section>
+      <h1 className="status-title">{t("planT")}</h1>
+      <PlanManager doctorPatient={id} />
     </>
   );
 }

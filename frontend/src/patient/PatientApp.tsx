@@ -6,8 +6,9 @@ import { load } from "../lib/storage";
 import { useSession } from "../lib/session";
 import { LangSelect, timeAgo, useToast } from "../components/ui";
 import { DisplaySettings, NavShell, TestNotification, type Tab } from "../components/nav";
+import { Field } from "../components/forms";
 import { PatientProvider, usePatient } from "./PatientContext";
-import { Approve, Asking, Emergency, Home, ResultScreen, Waiting } from "./Screens";
+import { Approve, Asking, Emergency, Home, OfflineEmergency, ResultScreen, Waiting } from "./Screens";
 import { Tutorial } from "./Tutorial";
 import { WatchProvider, WatchScreen, useWatch } from "./WatchSim";
 
@@ -30,7 +31,7 @@ export default function PatientApp() {
 
 function PatientShell({ devTools }: { devTools: boolean }) {
   const { t } = useI18n();
-  const { S, view } = usePatient();
+  const { S, view, offlineSos } = usePatient();
   const { session, update } = useSession();
   const watch = useWatch();
   const [tut, setTut] = useState(() => !load("maganty_tutorial_done"));  // first use
@@ -44,6 +45,7 @@ function PatientShell({ devTools }: { devTools: boolean }) {
 
   // emergencies override every screen and the navigation (full-screen red flow)
   if (view.kind === "cancel" || view.kind === "calling") return <Emergency a={view.a} />;
+  if (offlineSos) return <OfflineEmergency />;
   // during a check-in the questions take the whole screen: no navigation to wander off to
   const inCheckIn = view.kind === "asking" || view.kind === "approve" || view.kind === "waiting";
 
@@ -58,7 +60,8 @@ function PatientShell({ devTools }: { devTools: boolean }) {
     <header className="top">
       <div className="who">
         <b>{S?.patient_name || session?.name}</b>
-        <span>{S?.paused ? t("pausedT") : t("mon")}{devTools && watch.mode ? ` · ⌚ ${t(`mode_${watch.mode}` as Key)}` : ""}</span>
+        <span>{S?.paused ? t("pausedT") : t("mon")}{devTools && watch.mode ? ` · ⌚ ${t(`mode_${watch.mode}` as Key)}` : ""}
+          {watch.queued ? ` · ${t("queued", { n: watch.queued })}` : ""}</span>
       </div>
     </header>
   );
@@ -137,6 +140,7 @@ function Settings({ devTools, onTutorial }: { devTools: boolean; onTutorial: () 
       </section>
       <DisplaySettings />
       <CallConsent />
+      <EmergencyContact />
       <section className="card" aria-labelledby="watch-h">
         <h2 id="watch-h">{t("watchSection")}</h2>
         {devTools ? <Link className="btn block" to="/patient/watch">⌚ {t("watchTitle")}</Link> : <p className="hint">{t("ob8none")}</p>}
@@ -146,6 +150,56 @@ function Settings({ devTools, onTutorial }: { devTools: boolean; onTutorial: () 
       <button type="button" className="btn block" onClick={onTutorial}>{t("tutBtn")}</button>
       <p className="notice">{t("prototype")}</p>
       <button type="button" className="btn block" onClick={() => logout()}>{t("signOut")}</button>
+    </>
+  );
+}
+
+type MySettings = { share_location: boolean; share_medical_context: boolean; emergency_contact_name: string | null;
+  emergency_contact_phone: string | null };
+
+/** Phase F: a separate emergency contact (given to the simulated emergency call and to caregivers). */
+function EmergencyContact() {
+  const { t } = useI18n();
+  const toast = useToast();
+  const [name, setName] = useState(""), [phone, setPhone] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    api<MySettings>("/me/settings").then((s) => { setName(s.emergency_contact_name ?? ""); setPhone(s.emergency_contact_phone ?? ""); }).catch(() => {});
+  }, []);
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (phone.trim() && !/^\+?[0-9][0-9 ().-]{5,30}$/.test(phone.trim())) { setErr(t("errPhone")); return; }
+    setErr(null);
+    try {
+      await api("/me/settings", { method: "PUT", body: { emergency_contact_name: name.trim(), emergency_contact_phone: phone.trim() } });
+      toast(t("saved"), "ok");
+    } catch { toast(t("errGeneric"), "error"); }
+  };
+  return (
+    <form className="card" onSubmit={save} noValidate aria-labelledby="ec-h" id="emergency-contact">
+      <h2 id="ec-h">{t("ecT")}</h2>
+      <p className="hint">{t("ecS")}</p>
+      <Field id="ec-name" label={t("ecName")} value={name} onChange={setName} />
+      <Field id="ec-phone" label={t("ecPhone")} type="tel" inputMode="tel" dir="ltr" value={phone} onChange={setPhone} error={err} />
+      <button type="submit" className="btn primary">{t("save")}</button>
+    </form>
+  );
+}
+
+/** Phase F: what every caregiver may see (each caregiver can be limited further on the Caregivers page). */
+function Sharing() {
+  const { t } = useI18n();
+  const [s, setS] = useState<MySettings | null>(null);
+  useEffect(() => { api<MySettings>("/me/settings").then(setS).catch(() => {}); }, []);
+  if (!s) return null;
+  const set = async (k: "share_location" | "share_medical_context", v: boolean) => {
+    try { setS(await api<MySettings>("/me/settings", { method: "PUT", body: { [k]: v } })); } catch { /* banner */ }
+  };
+  return (
+    <>
+      <h3 className="lbl">{t("sharingT")}</h3>
+      <label className="switch">{t("shareLocAll")}<input type="checkbox" checked={s.share_location} onChange={(e) => set("share_location", e.target.checked)} /></label>
+      <label className="switch">{t("shareMedAll")}<input type="checkbox" checked={s.share_medical_context} onChange={(e) => set("share_medical_context", e.target.checked)} /></label>
     </>
   );
 }
@@ -170,6 +224,7 @@ function Privacy() {
   return (
     <section className="card" aria-labelledby="priv-h">
       <h2 id="priv-h">{t("privacyT")}</h2>
+      <Sharing />
       <h3 className="lbl">{t("whoSaw")}</h3>
       {rows && !rows.length && <p className="hint">{t("whoSawNone")}</p>}
       <ul className="list compact">

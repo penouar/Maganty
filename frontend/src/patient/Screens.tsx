@@ -1,7 +1,8 @@
 import { Link } from "react-router-dom";
 import { ReachLine } from "./Caregivers";
-import { useEffect, useRef } from "react";
-import { useI18n } from "../i18n";
+import { useEffect, useRef, useState } from "react";
+import { api } from "../lib/api";
+import { useI18n, type Key } from "../i18n";
 import { useCountdown } from "../lib/hooks";
 import { speech } from "../lib/speech";
 import { Bar, StatusCircle } from "../components/ui";
@@ -36,7 +37,9 @@ export function Home({ S }: { S: PatientState }) {
       <StatusCircle tone={S.paused ? "grey" : unusual ? "orange" : "green"} icon={S.paused ? "⏸" : unusual ? "!" : "✓"}
         label={S.paused ? t("pausedT") : unusual ? t("unusual") : t("idle")}
         sub={S.paused ? t("pausedS") : unusual ? t("unusualS") : S.latest_reading ? t("idleS") : t("noReading")} />
+      {S.remeasure && <p className="notice info" role="status"><span aria-hidden="true">⌚ </span>{t("remeasure")}</p>}
       <Vitals S={S} />
+      <Reminders S={S} />
       <Warnings S={S} />
       <div className="foot">
         {S.paused
@@ -46,6 +49,38 @@ export function Home({ S }: { S: PatientState }) {
         {!S.paused && <button type="button" className="btn ghost" disabled={busy} onClick={() => act("pause", "true")}>{t("pause")}</button>}
       </div>
     </>
+  );
+}
+
+const REM_TITLE: Record<string, Key> = { medicine: "remMed", restriction: "remTip", appointment: "remAppt", attended: "remAttended" };
+const REM_BTN: Record<string, Key> = { taken: "taken", later: "laterBtn", seen: "gotIt", yes: "wentYes", no: "wentNo" };
+
+/** Phase F: medicine (Taken / Later), the day's restrictions, appointments, "did you go?". Two at a time. */
+function Reminders({ S }: { S: PatientState }) {
+  const { t } = useI18n();
+  const { refresh } = usePatient();
+  const [busy, setBusy] = useState<number | null>(null);
+  if (!S.reminders?.length) return null;
+  const order = (a: string) => (a === "taken" || a === "seen" || a === "yes" ? 0 : 1);
+  const answer = async (id: number, action: string) => {
+    setBusy(id);
+    try { await api(`/me/reminders/${id}`, { method: "POST", body: { action } }); await refresh(); } catch { /* banner */ } finally { setBusy(null); }
+  };
+  return (
+    <div className="reminders">
+      {S.reminders.slice(0, 2).map((r) => (
+        <div key={r.reminder_id} className={`card reminder ${r.kind}`} role="region" aria-label={t(REM_TITLE[r.kind])}>
+          <span className="hint">{t(REM_TITLE[r.kind])}</span>
+          <b>{r.kind === "medicine" ? "💊 " : r.kind === "restriction" ? "⚠ " : "📅 "}{r.title}</b>
+          <div className="row">
+            {[...r.actions].sort((a, b) => order(a) - order(b)).map((a) => (
+              <button key={a} type="button" className={`btn ${order(a) === 0 ? "primary" : ""}`} disabled={busy === r.reminder_id}
+                onClick={() => answer(r.reminder_id, a)}>{t(REM_BTN[a])}</button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -185,12 +220,48 @@ export function ResultScreen({ v }: { v: Extract<View, { kind: "result" }> }) {
   const { t, names } = useI18n();
   const { dismiss } = usePatient();
   const [title, sub] = resultText(v, t, names);
-  const tone = v.r === "called" || v.r === "callFail" ? "red" : ["fine", "stopped", "cancelled", "come"].includes(v.r) ? "green" : "orange";
+  const why = v.a.reasons?.length ? (
+    <details className="card why-card">
+      <summary>{t("whyShort")}</summary>
+      <ul className="why">{v.a.reasons.map((r) => <li key={r}>{t(`r_${r}` as Key)}</li>)}</ul>
+    </details>
+  ) : null;
+  const tone = v.r === "called" || v.r === "callFail" ? "red" : ["fine", "stopped", "cancelled", "come", "onway"].includes(v.r) ? "green" : "orange";
   const icon = tone === "green" ? "✓" : tone === "red" ? "!" : "i";
   return (
     <>
       <StatusCircle tone={tone} icon={icon} label={title} sub={sub} />
+      {why}
       <button type="button" className="btn big primary" onClick={dismiss}>{t("okb")}</button>
     </>
+  );
+}
+
+/** Phase F: the emergency button pressed with no connection. The phone counts down and "calls" 15 itself
+ *  (simulated); the server is told as soon as the connection is back. */
+export function OfflineEmergency() {
+  const { t } = useI18n();
+  const { offlineSos, cancelOfflineSos } = usePatient();
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const id = window.setInterval(() => setNow(Date.now()), 250); return () => window.clearInterval(id); }, []);
+  const stop = useRef<HTMLButtonElement>(null);
+  useEffect(() => { stop.current?.focus(); }, []);
+  if (!offlineSos) return null;
+  if (offlineSos.phase === "called") {
+    return (
+      <main className="emergency" role="alert">
+        <h1>{t("offlineCalled")}</h1>
+        <p>{t("offlineCalledS")}</p>
+        <button type="button" className="btn" onClick={cancelOfflineSos}>{t("okb")}</button>
+      </main>
+    );
+  }
+  return (
+    <main className="emergency" role="alert">
+      <h1>{t("offlineSos")}</h1>
+      <p>{t("offlineSosS")}</p>
+      <div className="count" aria-live="assertive">{Math.max(0, Math.ceil((offlineSos.endsAt - now) / 1000))}</div>
+      <button ref={stop} type="button" className="btn" onClick={cancelOfflineSos}>{t("stop")}</button>
+    </main>
   );
 }

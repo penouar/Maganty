@@ -1,7 +1,7 @@
 // Phase D strings: navigation, history, settings. Darija and Arabic are first drafts: native-speaker review pending.
 export const NAV_STRINGS = {
  en: {
-  tabPlan: "Health plan",
+  tabPlan: "Plan",
   navLabel: "Main menu", tabHome: "Home",
   display: "Display", textSize: "Text size", ts_normal: "Normal", ts_large: "Large", ts_xl: "Extra large", contrast: "High contrast",
   testNotif: "Send a test notification", testSent: "Test notification sent. Did it appear on this device?", testTitle: "Maganty test",
