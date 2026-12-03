@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { ReachLine } from "./Caregivers";
 import { useEffect, useRef } from "react";
 import { useI18n } from "../i18n";
 import { useCountdown } from "../lib/hooks";
@@ -51,14 +52,22 @@ export function Home({ S }: { S: PatientState }) {
 /** Visible, persistent safety warnings on the home screen (PRD: the patient must know what will NOT happen). */
 function Warnings({ S }: { S: PatientState }) {
   const { t } = useI18n();
-  if (S.call_consent && S.caregivers.length) return null;
   return (
     <div className="warnings">
+      {S.doctor_requests > 0 && (
+        <p className="notice info" role="note">{t("doctorReqBanner")} <Link className="link" to="/patient/caregivers#doctors">{t("review")}</Link></p>
+      )}
       {!S.call_consent && (
         <p className="notice" role="note"><span aria-hidden="true">⚠ </span>{t("warnNoCall")} <Link className="link" to="/patient/settings#consent">{t("change")}</Link></p>
       )}
       {!S.caregivers.length && (
-        <p className="notice" role="note"><span aria-hidden="true">⚠ </span>{t("warnNoCg")} <Link className="link" to="/patient/settings">{t("change")}</Link></p>
+        <p className="notice" role="note"><span aria-hidden="true">⚠ </span>{t("warnNoCg")} <Link className="link" to="/patient/caregivers">{t("change")}</Link></p>
+      )}
+      {S.caregiver_status.length > 0 && (
+        <div className="who-alerted">
+          <span className="hint">{t("whoAlerted")}</span>
+          <ul>{S.caregiver_status.map((c) => <li key={c.name}><b>{c.name}</b> <ReachLine r={c} /></li>)}</ul>
+        </div>
       )}
     </div>
   );

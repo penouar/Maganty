@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import clock
 from .models import (
-    Action, Alert, Approval, CaregiverLink, CaregiverReply, ItemType, MedicalPlan, ModelCall, MonitoringPause, Notification,
+    Action, Alert, Approval, CaregiverLink, CaregiverReply, DoctorLink, ItemType, MedicalPlan, ModelCall, MonitoringPause, Notification,
     PatientSetting, QuestionAnswer, Reading, Role, User,
 )
 from .providers import SimulatedProvider
@@ -60,14 +60,22 @@ async def seed_demo(session: AsyncSession) -> None:
     await session.commit()
 
 
+def _link(patient: User, cg: User, relationship: str, priority: int, share_history: bool = True) -> CaregiverLink:
+    return CaregiverLink(patient_id=patient.user_id, caregiver_id=cg.user_id, status="accepted",
+                         relationship_label=relationship, priority=priority, share_history=share_history,
+                         created_at=real_now(), responded_at=real_now())
+
+
 def _setup_aalia(session: AsyncSession, u: dict[str, User]) -> None:
     """Everything the demo needs besides the account: consent + settings, caregivers, medical plan, normal readings."""
     aalia = u["aalia@maganty.demo"]
     session.add(PatientSetting(patient_id=aalia.user_id, call_consent=True, consent_date=date.today(),
                                consent_answered_at=real_now(), language="darija",
                                share_location=True, share_medical_context=True, emergency_number="15"))
-    session.add_all([CaregiverLink(patient_id=aalia.user_id, caregiver_id=u["samira@maganty.demo"].user_id),
-                     CaregiverLink(patient_id=aalia.user_id, caregiver_id=u["samir@maganty.demo"].user_id),
+    session.add_all([_link(aalia, u["samira@maganty.demo"], "child", 0),
+                     _link(aalia, u["samir@maganty.demo"], "child", 1, share_history=False),
+                     DoctorLink(patient_id=aalia.user_id, doctor_id=u["karim@maganty.demo"].user_id, status="accepted",
+                                created_at=real_now(), responded_at=real_now()),
                      MedicalPlan(user_id=aalia.user_id, item_type=ItemType.medicine, item="Bisoprolol 5 mg (morning)"),
                      MedicalPlan(user_id=aalia.user_id, item_type=ItemType.restriction, item="Avoid heavy exercise"),
                      Reading(user_id=aalia.user_id, heart_rate=72, oxygen=97, latitude=33.5731, longitude=-7.5898,
@@ -84,7 +92,10 @@ def _setup_youssef(session: AsyncSession, u: dict[str, User]) -> None:
     y = u["youssef@maganty.demo"]
     session.add(PatientSetting(patient_id=y.user_id, call_consent=False, consent_date=None, consent_answered_at=real_now(),
                                language="fr", share_location=False, share_medical_context=True, emergency_number="15"))
-    session.add_all([CaregiverLink(patient_id=y.user_id, caregiver_id=u["samira@maganty.demo"].user_id),
+    session.add_all([_link(y, u["samira@maganty.demo"], "neighbour", 0),
+                     # Dr. Karim asked for access; Youssef has not answered yet
+                     DoctorLink(patient_id=y.user_id, doctor_id=u["karim@maganty.demo"].user_id, status="pending",
+                                created_at=real_now()),
                      MedicalPlan(user_id=y.user_id, item_type=ItemType.medicine, item="Amlodipine 5 mg (evening)"),
                      Reading(user_id=y.user_id, heart_rate=66, oxygen=98, time=clock.now() - timedelta(hours=2))])
 
@@ -101,7 +112,8 @@ async def reset_demo(session: AsyncSession) -> None:
     users = await _demo_users(session)
     patients = [users[e] for e in ("aalia@maganty.demo", "youssef@maganty.demo") if e in users]
     for p in patients:
-        for model, col in ((CaregiverLink, CaregiverLink.patient_id), (MedicalPlan, MedicalPlan.user_id),
+        for model, col in ((CaregiverLink, CaregiverLink.patient_id), (DoctorLink, DoctorLink.patient_id),
+                           (MedicalPlan, MedicalPlan.user_id),
                            (PatientSetting, PatientSetting.patient_id)):
             await session.execute(delete(model).where(col == p.user_id))
     await session.flush()

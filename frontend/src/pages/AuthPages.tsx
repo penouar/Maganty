@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { isLang, LANGS, useI18n, type Key } from "../i18n";
 import { api, ApiError, fieldErrors, type Role } from "../lib/api";
@@ -17,7 +17,15 @@ type Errs = Partial<Record<"name" | "email" | "phone" | "password" | "accept_ter
 export function Register() {
   const { t, lang, setLang } = useI18n();
   const { register } = useSession();
-  const [role, setRole] = useState<Role>("patient");
+  const [params] = useSearchParams();
+  const invite = params.get("invite");  // from an invite link: a caregiver account that accepts it
+  const [inviter, setInviter] = useState<string | null>(null);
+  const [inviteBad, setInviteBad] = useState(false);
+  useEffect(() => {
+    if (invite) api<{ patient_name: string }>(`/invites/${encodeURIComponent(invite)}`, { auth: false })
+      .then((i) => setInviter(i.patient_name)).catch(() => setInviteBad(true));
+  }, [invite]);
+  const [role, setRole] = useState<Role>(invite ? "caregiver" : "patient");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -44,11 +52,13 @@ export function Register() {
     if (Object.keys(e).length) return focusFirst(e);
     setBusy(true);
     try {
-      await register({ role, name: name.trim(), email: email.trim(), phone: phone.trim(), password, language: lang, accept_terms: true });
+      await register({ role: invite ? "caregiver" : role, name: name.trim(), email: email.trim(), phone: phone.trim(), password,
+                       language: lang, accept_terms: true, ...(invite && !inviteBad ? { invite_code: invite } : {}) });
     } catch (err) {
       const fe = fieldErrors(err);
       const se: Errs = {};
       if (err instanceof ApiError && err.status === 409) se.email = t("errEmailTaken");
+      if (err instanceof ApiError && err.status === 404 && invite) { setInviteBad(true); se.form = t("invBad"); }
       if (fe.email) se.email = /reserved/i.test(fe.email) ? t("errEmailTaken") : t("errEmail");
       if (fe.phone) se.phone = t("errPhone");
       if (fe.password) se.password = t("errPwRule");
@@ -63,7 +73,9 @@ export function Register() {
     <AuthShell>
       <form className="card" onSubmit={submit} noValidate>
         <h1 className="status-title">{t("registerTitle")}</h1>
-        <fieldset className="roles">
+        {invite && inviter && !inviteBad && <p className="notice info" role="note">{t("invRegNote", { p: inviter })}</p>}
+        {invite && inviteBad && <p className="notice red" role="alert">{t("invBad")}</p>}
+        {!invite && <fieldset className="roles">
           <legend>{t("iAm")}</legend>
           {ROLES.map((r) => (
             <label key={r.role} className={`role ${role === r.role ? "on" : ""}`}>
@@ -72,7 +84,7 @@ export function Register() {
               <span className="demo-txt"><b>{t(`role_${r.role}` as Key)}</b><span>{t(r.sub)}</span></span>
             </label>
           ))}
-        </fieldset>
+        </fieldset>}
         <Field ref={refs.name} id="name" label={t("fullName")} autoComplete="name" value={name} onChange={setName} error={errs.name} />
         <Field ref={refs.email} id="email" label={t("email")} type="email" autoComplete="email" inputMode="email" dir="ltr"
           value={email} onChange={setEmail} error={errs.email} />

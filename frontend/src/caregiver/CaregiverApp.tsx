@@ -4,14 +4,16 @@ import { api } from "../lib/api";
 import { useCountdown, usePoll } from "../lib/hooks";
 import { loadJSON, save } from "../lib/storage";
 import { useSession } from "../lib/session";
-import { LangSelect, StatusCircle, timeAgo } from "../components/ui";
-import type { CaregiverAlert, CaregiverPatient, Notification } from "../lib/types";
+import { LangSelect, StatusCircle, timeAgo, useToast } from "../components/ui";
+import type { CaregiverAlert, CaregiverPatient, HistoryItem, Invitation, Notification } from "../lib/types";
+import { relLabel } from "../patient/Caregivers";
 
 const Account = lazy(() => import("../pages/Account"));
 
 // ------------------------------------------------------------------ text helpers
 function noteText(n: Notification, t: (k: Key, v?: Record<string, string | number>) => string): [string, string] {
   const d = n.data || {}, p = d.patient || "";
+  if (n.kind === "invitation") return [t("nInvite", { p }), t("nInviteB")];
   const title = d.category === "call_failed" ? t("nFail", { p }) : d.category === "emergency" ? t("nEm", { p }) : t("nAtt", { p });
   if (d.category === "call_failed") return [title, t("nFailB")];
   const body = (d.reasons || []).map((k) => t(`r_${k}` as Key)).join(", ");
@@ -60,7 +62,8 @@ export default function CaregiverApp() {
   const [patients, setPatients] = useState<CaregiverPatient[] | null>(null);
   const [openId, setOpenIdState] = useState<number | null>(() => loadJSON<number | null>("maganty_c_open", null));
   const [detail, setDetail] = useState<CaregiverAlert | null>(null);
-  const [view, setView] = useState<"home" | "list" | "account">("home");
+  const [view, setView] = useState<"home" | "list" | "account" | "invites">("home");
+  const [invites, setInvites] = useState<Invitation[]>([]);
   const [live, setLive] = useState<boolean | null>(null);
   const [laterIds, setLaterIds] = useState<Set<number>>(() => new Set(loadJSON<number[]>("maganty_later", [])));
   const [busy, setBusy] = useState(false);
@@ -75,17 +78,24 @@ export default function CaregiverApp() {
   }, []);
 
   const poll = useCallback(async () => {
-    const [ps, inbox] = await Promise.all([
+    const [ps, inbox, inv] = await Promise.all([
       api<CaregiverPatient[]>("/caregiver/patients"),
       api<{ unread: number; items: Notification[] }>("/notifications"),
+      api<Invitation[]>("/caregiver/invitations"),
     ]);
-    setPatients(ps); setNotes(inbox.items); setUnread(inbox.unread);
+    setPatients(ps); setNotes(inbox.items); setUnread(inbox.unread); setInvites(inv);
     inbox.items.forEach(ack);
     if (openId != null) {
       try { setDetail(await api<CaregiverAlert>(`/caregiver/alerts/${openId}`)); } catch { setOpenId(null); setDetail(null); }
     } else setDetail(null);
   }, [ack, openId]);
   usePoll(poll, 1500, [openId]);
+
+  // tell the server whether this browser allows notifications (the patient sees "notifications are off")
+  useEffect(() => {
+    const perm = "Notification" in window ? Notification.permission : "unsupported";
+    api("/notifications/presence", { method: "POST", body: { notifications: perm } }).catch(() => {});
+  }, []);
 
   // live stream (SSE) with a short-lived ticket; polling above is the fallback
   useEffect(() => {
@@ -125,6 +135,11 @@ export default function CaregiverApp() {
   }, [popup?.notification_id]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   const open = (alertId: number | null) => { if (!alertId) return; setOpenId(alertId); setView("home"); };
+  const openNote = (n: Notification) => {
+    if (n.alert_id) return open(n.alert_id);
+    api(`/notifications/${n.notification_id}/seen`, { method: "POST" }).catch(() => {});
+    if (n.kind === "invitation") setView("invites");
+  };
   const later = (n: Notification) => { const s = new Set(laterIds); s.add(n.notification_id); setLaterIds(s); save("maganty_later", JSON.stringify([...s].slice(-100))); };
   const confirm = async () => {
     if (!detail) return;
@@ -140,6 +155,8 @@ export default function CaregiverApp() {
         <div className="actions">
           <button type="button" className="btn icon bell" aria-label={`${t("notesT")}${unread ? ` (${unread})` : ""}`} aria-expanded={view === "list"}
             onClick={() => setView(view === "list" ? "home" : "list")}>🔔{unread ? <span className="n">{unread}</span> : null}</button>
+          <button type="button" className="btn icon bell" aria-label={`${t("invitesT")}${invites.length ? ` (${invites.length})` : ""}`} aria-expanded={view === "invites"}
+            onClick={() => setView(view === "invites" ? "home" : "invites")}>📨{invites.length ? <span className="n">{invites.length}</span> : null}</button>
           <button type="button" className="btn icon" aria-label={t("account")} title={t("account")} aria-expanded={view === "account"}
             onClick={() => setView(view === "account" ? "home" : "account")}>⚙</button>
           <LangSelect />
@@ -151,12 +168,14 @@ export default function CaregiverApp() {
             <button type="button" className="btn ghost" style={{ justifySelf: "start" }} onClick={() => setView("home")}>{t("back")}</button>
             <Suspense fallback={<p className="status-sub" role="status">{t("loading")}</p>}><Account /></Suspense>
           </>
+        ) : view === "invites" ? (
+          <Invites invites={invites} onBack={() => setView("home")} onDone={poll} />
         ) : view === "list" ? (
-          <NoteList notes={notes} t={t} lang={lang} onOpen={open} onBack={() => setView("home")} />
+          <NoteList notes={notes} t={t} lang={lang} onOpen={openNote} onBack={() => setView("home")} />
         ) : detail ? (
           <AlertDetail d={detail} busy={busy} onConfirm={confirm} onClose={() => setOpenId(null)} />
         ) : (
-          <PatientsHome patients={patients} />
+          <PatientsHome patients={patients} invites={invites.length} onInvites={() => setView("invites")} onChanged={poll} />
         )}
         {view !== "account" && <button type="button" className="btn ghost" onClick={() => logout()}>{t("signOut")}</button>}
       </main>
@@ -165,28 +184,107 @@ export default function CaregiverApp() {
   );
 }
 
-function PatientsHome({ patients }: { patients: CaregiverPatient[] | null }) {
+/** Patients I follow (switcher when there are several), what each one shares with me, history if shared. */
+function PatientsHome({ patients, invites, onInvites, onChanged }: { patients: CaregiverPatient[] | null; invites: number; onInvites: () => void; onChanged: () => void }) {
   const { t } = useI18n();
+  const [sel, setSel] = useState<number | null>(() => loadJSON<number | null>("maganty_c_patient", null));
   if (!patients) return <p className="status-sub" role="status">{t("loading")}</p>;
-  if (!patients.length) return <StatusCircle tone="grey" icon="…" label={t("noNotes")} />;
+  if (!patients.length) return (
+    <>
+      <StatusCircle tone="grey" icon="…" label={t("noNotes")} />
+      {invites > 0 && <button type="button" className="btn big primary" onClick={onInvites}>{t("invitesT")} ({invites})</button>}
+    </>
+  );
+  const p = patients.find((x) => x.user_id === sel) ?? patients[0];
+  const choose = (id: number) => { setSel(id); save("maganty_c_patient", JSON.stringify(id)); };
+  const r = p.latest_reading, oddR = r && !p.paused && (r.heart_rate > 120 || r.heart_rate < 40 || r.oxygen < 92);
   return (
     <>
-      {patients.map((p) => {
-        const r = p.latest_reading, oddR = r && !p.paused && (r.heart_rate > 120 || r.heart_rate < 40 || r.oxygen < 92);
-        return (
-          <div key={p.user_id} className="status">
-            <StatusCircle tone={p.paused ? "grey" : oddR ? "orange" : "green"} icon={p.paused ? "⏸" : oddR ? "!" : "✓"}
-              label={p.paused ? t("cPaused", { p: p.name }) : oddR ? t("cOdd", { p: p.name }) : t("cIdle", { p: p.name })}
-              sub={p.paused ? t("cPausedS") : oddR ? t("cOddS", { p: p.name }) : r ? t("cIdleS") : t("noReading")} />
-            {r && <div className="vitals" dir="ltr"><span><b>{r.heart_rate}</b> bpm</span><span><b>{r.oxygen}</b>% SpO₂</span></div>}
-          </div>
-        );
-      })}
+      {patients.length > 1 && (
+        <div className="switcher" role="tablist" aria-label={t("switchPatient")}>
+          {patients.map((x) => (
+            <button key={x.user_id} type="button" role="tab" aria-selected={x.user_id === p.user_id}
+              className={`btn ${x.user_id === p.user_id ? "primary" : ""}`} onClick={() => choose(x.user_id)}>{x.name}</button>
+          ))}
+        </div>
+      )}
+      <div className="status">
+        <StatusCircle tone={p.paused ? "grey" : oddR ? "orange" : "green"} icon={p.paused ? "⏸" : oddR ? "!" : "✓"}
+          label={p.paused ? t("cPaused", { p: p.name }) : oddR ? t("cOdd", { p: p.name }) : t("cIdle", { p: p.name })}
+          sub={p.paused ? t("cPausedS") : oddR ? t("cOddS", { p: p.name }) : r ? t("cIdleS") : t("noReading")} />
+        {r && <div className="vitals" dir="ltr"><span><b>{r.heart_rate}</b> bpm</span><span><b>{r.oxygen}</b>% SpO₂</span></div>}
+      </div>
+      <PatientCard p={p} onChanged={onChanged} />
     </>
   );
 }
 
-function NoteList({ notes, t, lang, onOpen, onBack }: { notes: Notification[]; t: (k: Key, v?: Record<string, string | number>) => string; lang: string; onOpen: (id: number | null) => void; onBack: () => void }) {
+function PatientCard({ p, onChanged }: { p: CaregiverPatient; onChanged: () => void }) {
+  const { t, lang } = useI18n();
+  const [hist, setHist] = useState<HistoryItem[] | null>(null);
+  const [leave, setLeave] = useState(false);
+  useEffect(() => {
+    setHist(null); setLeave(false);
+    if (p.shares.history) api<HistoryItem[]>(`/caregiver/patients/${p.user_id}/history`).then(setHist).catch(() => setHist([]));
+  }, [p.user_id, p.shares.history]);
+  const shares = [p.shares.location && t("loc"), p.shares.medical_context && t("med"), p.shares.history && t("historyT")].filter(Boolean);
+  const doLeave = async () => { try { await api(`/caregiver/patients/${p.user_id}/leave`, { method: "POST" }); onChanged(); } catch { /* banner */ } };
+  return (
+    <div className="card">
+      <p className="hint">{[relLabel(p.relationship, t), `${t("sharesWithYou")} ${shares.join(", ") || "—"}`].filter(Boolean).join(" · ")}</p>
+      {p.shares.history && (
+        <section aria-labelledby="h-hist">
+          <h2 id="h-hist">{t("historyT")}</h2>
+          {hist && !hist.length && <p className="hint">{t("noHistory")}</p>}
+          <ul className="list">
+            {(hist ?? []).slice(0, 5).map((h) => (
+              <li key={h.alert_id} className="item hist">
+                <b>{h.outcome ? t(`out_${h.outcome}` as Key) : "—"}</b>
+                <span dir="ltr">{h.readings.heart_rate} bpm · {h.readings.oxygen}%</span>
+                <small>{timeAgo(h.time, lang)}</small>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {!leave ? <button type="button" className="btn ghost" onClick={() => setLeave(true)}>{t("leaveBtn", { p: p.name })}</button> : (
+        <>
+          <p className="notice red" role="alert">{t("leaveSure", { p: p.name })}</p>
+          <button type="button" className="btn danger" onClick={doLeave}>{t("leaveBtn", { p: p.name })}</button>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Invites({ invites, onBack, onDone }: { invites: Invitation[]; onBack: () => void; onDone: () => void }) {
+  const { t, dir } = useI18n();
+  const toast = useToast();
+  const answer = async (id: number, yes: boolean) => {
+    try { await api(`/caregiver/invitations/${id}/${yes ? "accept" : "decline"}`, { method: "POST" }); onDone(); }
+    catch { toast(t("errGeneric"), "error"); }
+  };
+  return (
+    <>
+      <button type="button" className="btn ghost" style={{ justifySelf: "start" }} onClick={onBack}>{dir === "rtl" ? "→" : "←"} {t("back")}</button>
+      <h1 className="status-title">{t("invitesT")}</h1>
+      {!invites.length && <p className="status-sub">{t("noInvites")}</p>}
+      {invites.map((i) => (
+        <div key={i.link_id} className="card">
+          <p><b>{t("inviteFrom", { p: i.patient.name })}</b></p>
+          {i.relationship && <p className="hint">{t("invRel", { r: relLabel(i.relationship, t) })}</p>}
+          <p className="hint">{t("invS", { p: i.patient.name })}</p>
+          <div className="row">
+            <button type="button" className="btn primary" onClick={() => answer(i.link_id, true)}>{t("acceptBtn")}</button>
+            <button type="button" className="btn" onClick={() => answer(i.link_id, false)}>{t("declineBtn")}</button>
+          </div>
+        </div>
+      ))}
+    </>
+  );
+}
+
+function NoteList({ notes, t, lang, onOpen, onBack }: { notes: Notification[]; t: (k: Key, v?: Record<string, string | number>) => string; lang: string; onOpen: (n: Notification) => void; onBack: () => void }) {
   const rtl = lang === "darija" || lang === "ar";
   return (
     <>
@@ -197,7 +295,7 @@ function NoteList({ notes, t, lang, onOpen, onBack }: { notes: Notification[]; t
         {notes.map((n) => {
           const [title, body] = noteText(n, t);
           return (
-            <button key={n.notification_id} type="button" className={`item ${n.seen_at ? "" : "unread"} ${n.priority}`} onClick={() => onOpen(n.alert_id)}>
+            <button key={n.notification_id} type="button" className={`item ${n.seen_at ? "" : "unread"} ${n.priority}`} onClick={() => onOpen(n)}>
               <b>{title}</b><span>{body}</span><small>{timeAgo(n.created_at, lang)}</small>
             </button>
           );

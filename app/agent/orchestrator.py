@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from .. import clock, i18n, notify, voice
+from .. import links, clock, i18n, notify, voice
 from ..config import get_settings
 from ..models import (
     Action, ActionStatus, Alert, AlertState, ApprovalDecision, ApprovalMethod, CaregiverLink, CaregiverReply,
@@ -328,8 +328,7 @@ async def _begin_emergency(session: AsyncSession, alert: Alert, lang: str, *, un
     """Emergency: place_call (consent given at setup) + caregiver alert, after a 10 s cancel window."""
     s = get_settings()
     setting = await session.get(PatientSetting, alert.user_id)
-    has_caregivers = bool((await session.execute(
-        select(CaregiverLink).where(CaregiverLink.patient_id == alert.user_id).limit(1))).scalar_one_or_none())
+    has_caregivers = bool(await links.accepted_caregivers(session, alert.user_id))  # accepted links only
     consent = bool(setting and setting.call_consent)
     wants: list[Tool] = []
     if consent:

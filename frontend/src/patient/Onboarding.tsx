@@ -5,7 +5,8 @@ import { api, ApiError } from "../lib/api";
 import { useSession } from "../lib/session";
 import { load, loadJSON, save } from "../lib/storage";
 import { useToast } from "../components/ui";
-import { emailOk, Field, phoneOk } from "../components/forms";
+import { Field, phoneOk } from "../components/forms";
+import { CaregiversManager } from "./Caregivers";
 import { usePatient } from "./PatientContext";
 import { Tutorial } from "./Tutorial";
 import { useWatch } from "./WatchSim";
@@ -17,7 +18,6 @@ const TITLE: Record<Step, [Key, Key]> = {
   plan: ["ob5", "ob5s"], permissions: ["ob6", "ob6s"], tutorial: ["ob7", "ob7s"], watch: ["ob8", "ob8s"],
 };
 type Ob = { consent_answered: boolean; call_consent: boolean };
-type Caregiver = { user_id: number; name: string; phone: string; email: string };
 type PlanItem = { plan_id: number; item_type: "medicine" | "restriction"; item: string };
 type Perm = "granted" | "denied" | "skipped" | "unsupported";
 
@@ -148,46 +148,14 @@ function ConsentStep({ ob, onChange }: { ob: Ob | null; onChange: () => void }) 
 
 function CaregiversStep({ setReady }: { setReady: (v: boolean) => void }) {
   const { t } = useI18n();
-  const [list, setList] = useState<Caregiver[]>([]);
-  const [name, setName] = useState(""), [phone, setPhone] = useState(""), [email, setEmail] = useState("");
-  const [err, setErr] = useState<{ name?: string; phone?: string; email?: string; form?: string }>({});
+  const [count, setCount] = useState(0);
   const [accepted, setAccepted] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const load_ = useCallback(async () => { try { setList(await api<Caregiver[]>("/me/caregivers")); } catch { /* banner */ } }, []);
-  useEffect(() => { load_(); }, [load_]);
-  useEffect(() => { setReady(list.length > 0 || accepted); }, [list.length, accepted, setReady]);
-  const add = async (e: FormEvent) => {
-    e.preventDefault();
-    const fe = { name: name.trim() ? undefined : t("errRequired"), phone: phoneOk(phone) ? undefined : t("errPhone"), email: emailOk(email) ? undefined : t("errEmail") };
-    setErr(fe);
-    if (fe.name || fe.phone || fe.email) return;
-    setBusy(true);
-    try {
-      await api("/me/caregivers", { method: "POST", body: { name: name.trim(), phone: phone.trim(), email: email.trim() } });
-      setName(""); setPhone(""); setEmail(""); await load_();
-    } catch (x) { setErr({ form: x instanceof ApiError && x.status === 409 ? x.message : t("errGeneric") }); } finally { setBusy(false); }
-  };
-  const remove = async (id: number) => { try { await api(`/me/caregivers/${id}`, { method: "DELETE" }); await load_(); } catch { /* banner */ } };
+  const onChange = useCallback((l: { status: string }[]) => setCount(l.filter((x) => x.status === "pending" || x.status === "accepted").length), []);
+  useEffect(() => { setReady(count > 0 || accepted); }, [count, accepted, setReady]);
   return (
     <>
-      {list.length > 0 && (
-        <ul className="list" aria-label={t("ob4")}>
-          {list.map((c) => (
-            <li key={c.user_id} className="item row-between">
-              <span><b>{c.name}</b> <span dir="ltr">{c.phone}</span></span>
-              <button type="button" className="btn" onClick={() => remove(c.user_id)} aria-label={`${t("remove")} ${c.name}`}>{t("remove")}</button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <form className="card" onSubmit={add} noValidate>
-        <Field id="cg-name" label={t("fullName")} value={name} onChange={setName} error={err.name} />
-        <Field id="cg-phone" label={t("phone")} type="tel" inputMode="tel" dir="ltr" value={phone} onChange={setPhone} error={err.phone} />
-        <Field id="cg-email" label={t("email")} type="email" inputMode="email" dir="ltr" value={email} onChange={setEmail} error={err.email} />
-        {err.form && <p className="notice red" role="alert">{err.form}</p>}
-        <button type="submit" className={`btn primary ${busy ? "busy" : ""}`} disabled={busy}>{t("addCg")}</button>
-      </form>
-      {list.length === 0 && (
+      <CaregiversManager embedded onChange={onChange} />
+      {count === 0 && (
         <div className="notice" role="status">
           <p>{t("noCgWarn")}</p>
           <label className="check"><input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} /> <span>{t("continueAnyway")}</span></label>

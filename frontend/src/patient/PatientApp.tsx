@@ -11,6 +11,7 @@ import { Tutorial } from "./Tutorial";
 import { WatchProvider, WatchScreen, useWatch } from "./WatchSim";
 
 const Onboarding = lazy(() => import("./Onboarding"));
+const CaregiversManager = lazy(() => import("./Caregivers").then((m) => ({ default: m.CaregiversManager })));
 const Account = lazy(() => import("../pages/Account"));
 
 export default function PatientApp() {
@@ -31,7 +32,9 @@ function PatientShell({ devTools }: { devTools: boolean }) {
   const watch = useWatch();
   const [tut, setTut] = useState(() => !load("maganty_tutorial_done"));  // first use
   const [replay, setReplay] = useState(false);  // "Tutorial" button in Settings
-  const onWelcome = useLocation().pathname.startsWith("/patient/welcome");
+  const pathname = useLocation().pathname;
+  const onWelcome = pathname.startsWith("/patient/welcome");
+  const onHome = pathname === "/patient" || pathname === "/patient/";
   // the server is the source of truth (e.g. onboarding finished in another tab)
   const onboarded = S ? S.onboarded : !!session?.onboarded;
   useEffect(() => { if (S && session && S.onboarded !== session.onboarded) update({ onboarded: S.onboarded }); }, [S, session, update]);
@@ -49,6 +52,7 @@ function PatientShell({ devTools }: { devTools: boolean }) {
         </div>
         {!inCheckIn && onboarded && (
           <nav className="actions" aria-label={t("settings")}>
+            <Link className="btn icon" to="/patient/caregivers" aria-label={t("cgTitle")} title={t("cgTitle")}>👥</Link>
             {devTools && <Link className="btn icon" to="/patient/watch" aria-label={t("watchTitle")} title={t("watchTitle")}>⌚</Link>}
             <Link className="btn icon" to="/patient/settings" aria-label={t("settings")} title={t("settings")}>⚙</Link>
           </nav>
@@ -60,6 +64,7 @@ function PatientShell({ devTools }: { devTools: boolean }) {
           <Route index element={<CheckInOrHome onboarded={onboarded} />} />
           <Route path="welcome" element={onboarded ? <Navigate to="/patient" replace /> : <CheckInFirst><Onboarding devTools={devTools} /></CheckInFirst>} />
           <Route path="account" element={<Page><Account /></Page>} />
+          <Route path="caregivers" element={<Page><h1 className="status-title">{t("cgTitle")}</h1><CaregiversManager /></Page>} />
           <Route path="watch" element={devTools ? <Page><WatchScreen /></Page> : <Navigate to="/patient" replace />} />
           <Route path="settings" element={<Page><Settings onTutorial={() => setReplay(true)} /></Page>} />
           <Route path="*" element={<Navigate to="/patient" replace />} />
@@ -67,7 +72,7 @@ function PatientShell({ devTools }: { devTools: boolean }) {
         </Suspense>
       </main>
       {/* the saved flag is read on every render: onboarding's own tour sets it after this shell mounted */}
-      {(replay || (tut && !load("maganty_tutorial_done"))) && onboarded && !onWelcome && view.kind === "idle"
+      {(replay || (tut && !load("maganty_tutorial_done") && onHome)) && onboarded && !onWelcome && view.kind === "idle"
         && <Tutorial onClose={() => { setTut(false); setReplay(false); }} />}
     </div>
   );

@@ -1,14 +1,17 @@
 """Patient setup: consent, caregivers, medical history (the patient fills it in himself)."""
-from datetime import date
+from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db import get_session
-from ..models import CaregiverLink, MedicalPlan, MonitoringPause, PatientSetting, Role, User
-from ..schemas import CaregiverIn, MonitoringIn, PlanItemIn, SettingsIn
-from ..security import current_patient, real_now
+from ..models import CaregiverLink, DoctorLink, MedicalPlan, MonitoringPause, PatientSetting, Role, User
+from ..schemas import CodeInviteIn, InviteIn, LinkUpdateIn, MonitoringIn, OrderIn, PlanItemIn, SettingsIn
+from .. import links, notify
+from ..agent import orchestrator as orch
+from ..config import get_settings as get_app_settings
+from ..security import current_patient, limiter, real_now
 
 router = APIRouter(prefix="/me", tags=["patient setup"])
 
@@ -42,7 +45,7 @@ async def put_settings(body: SettingsIn, u: User = Depends(current_patient), ses
 @router.get("/onboarding")
 async def onboarding_status(u: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
     s = await session.get(PatientSetting, u.user_id)
-    n_cg = len((await session.execute(select(CaregiverLink).where(CaregiverLink.patient_id == u.user_id))).scalars().all())
+    n_cg = sum(links.counts_toward_limit(x) for x in await _links(session, u.user_id))
     n_plan = len((await session.execute(select(MedicalPlan).where(MedicalPlan.user_id == u.user_id))).scalars().all())
     return {"onboarded": u.onboarded_at is not None, "consent_answered": s.consent_answered_at is not None,
             "call_consent": s.call_consent, "caregivers": n_cg, "plan_items": n_plan, "language": s.language}
@@ -60,35 +63,194 @@ async def onboarding_complete(u: User = Depends(current_patient), session: Async
     return {"onboarded": True}
 
 
+# ------------------------------------------------------------------ caregivers (phase C: invitations)
+def _link_view(link: CaregiverLink, cg: User | None) -> dict:
+    expired = links.invite_expired(link)
+    out = {"link_id": link.link_id, "status": "expired" if link.status == links.PENDING and expired else link.status,
+           "relationship": link.relationship_label, "priority": link.priority,
+           "share_location": link.share_location, "share_medical_context": link.share_medical_context,
+           "share_history": link.share_history,
+           "created_at": link.created_at.isoformat() if link.created_at else None,
+           "caregiver": ({"user_id": cg.user_id, "name": cg.name, "phone": cg.phone, "email": cg.email} if cg else None),
+           "invite": None, "reachability": None}
+    if link.status == links.PENDING and link.invite_code and not expired:
+        out["invite"] = {"code": links.pretty_code(link.invite_code),
+                         "url": f"{get_app_settings().public_base_url}/invite/{link.invite_code}",
+                         "expires_at": link.invite_expires_at.isoformat() if link.invite_expires_at else None}
+    if link.status == links.ACCEPTED and cg:
+        out["reachability"] = links.reachability(cg)
+    return out
+
+
+async def _links(session: AsyncSession, patient_id: int) -> list[CaregiverLink]:
+    return list((await session.execute(select(CaregiverLink).where(
+        CaregiverLink.patient_id == patient_id, CaregiverLink.status != links.LinkStatus.removed.value)
+        .order_by(CaregiverLink.priority, CaregiverLink.link_id))).scalars().all())
+
+
+async def _check_limit(session: AsyncSession, patient_id: int) -> int:
+    """Max 5 caregivers (pending + accepted). Returns the next priority number."""
+    rows = await _links(session, patient_id)
+    if sum(links.counts_toward_limit(x) for x in rows) >= links.MAX_CAREGIVERS:
+        raise HTTPException(409, f"You can have at most {links.MAX_CAREGIVERS} caregivers")
+    return max((x.priority for x in rows), default=-1) + 1
+
+
 @router.get("/caregivers")
 async def list_caregivers(u: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
-    rows = (await session.execute(select(User).join(CaregiverLink, CaregiverLink.caregiver_id == User.user_id)
-                                  .where(CaregiverLink.patient_id == u.user_id))).scalars().all()
-    return [{"user_id": c.user_id, "name": c.name, "phone": c.phone, "email": c.email} for c in rows]
+    """Every caregiver link that is not removed: pending, accepted, declined, expired - with what each one can see."""
+    out = []
+    for link in await _links(session, u.user_id):
+        cg = await session.get(User, link.caregiver_id) if link.caregiver_id else None
+        if cg is not None and cg.deleted_at is not None:
+            continue
+        out.append(_link_view(link, cg))
+    return out
 
 
-@router.post("/caregivers", status_code=201)
-async def add_caregiver(body: CaregiverIn, u: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
-    cg = (await session.execute(select(User).where(User.email == body.email))).scalar_one_or_none()
-    if cg and cg.role != Role.caregiver:
-        raise HTTPException(409, "That email belongs to a patient account")
-    if not cg:
-        # no password: the caregiver sets their own when they register (a patient must never know it)
-        cg = User(name=body.name, phone=body.phone, email=body.email, role=Role.caregiver, password_hash=None)
-        session.add(cg)
-        await session.flush()
-    exists = (await session.execute(select(CaregiverLink).where(
+async def _find_by_contact(session: AsyncSession, contact: str, role: Role) -> User | None:
+    contact = contact.strip()
+    if "@" in contact:
+        return (await session.execute(select(User).where(User.email == contact.lower(), User.role == role,
+                                                         User.deleted_at.is_(None), User.password_hash.is_not(None)))).scalar_one_or_none()
+    want = links.digits(contact)
+    if len(want) < 6:
+        return None
+    rows = [x for x in (await session.execute(select(User).where(User.role == role, User.deleted_at.is_(None),
+                                                                 User.password_hash.is_not(None)))).scalars()
+            if links.digits(x.phone) == want]
+    return rows[0] if len(rows) == 1 else None  # ambiguous phone number: ask for the email instead
+
+
+@router.post("/caregivers/invite", status_code=201)
+async def invite_caregiver(body: InviteIn, u: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
+    """Invite a registered caregiver by email or phone. They must accept before receiving anything."""
+    limiter.hit(f"invite-search:{u.user_id}", 20, 3600)
+    await orch.lock_patient(session, u.user_id)  # two taps cannot create two invitations / exceed the limit
+    cg = await _find_by_contact(session, body.contact, Role.caregiver)
+    if cg is None:
+        raise HTTPException(404, "No caregiver account found. Share an invite link or code instead.")
+    existing = (await session.execute(select(CaregiverLink).where(
         CaregiverLink.patient_id == u.user_id, CaregiverLink.caregiver_id == cg.user_id))).scalar_one_or_none()
-    if not exists:
-        session.add(CaregiverLink(patient_id=u.user_id, caregiver_id=cg.user_id))
+    if existing is not None and existing.status in (links.ACCEPTED, links.PENDING):
+        raise HTTPException(409, "Already your caregiver" if existing.status == links.ACCEPTED else "Already invited")
+    priority = await _check_limit(session, u.user_id)
+    now = real_now()
+    if existing is None:
+        existing = CaregiverLink(patient_id=u.user_id, caregiver_id=cg.user_id)
+        session.add(existing)
+    existing.status, existing.relationship_label, existing.priority = links.PENDING, body.relationship, priority
+    existing.created_at, existing.responded_at = now, None
+    await session.flush()
+    await notify.notify_invitation(session, cg, u, existing)
     await session.commit()
-    return {"user_id": cg.user_id, "name": cg.name, "phone": cg.phone}
+    return _link_view(existing, cg)
 
 
-@router.delete("/caregivers/{caregiver_id}", status_code=204)
-async def remove_caregiver(caregiver_id: int, u: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
-    await session.execute(delete(CaregiverLink).where(CaregiverLink.patient_id == u.user_id,
-                                                      CaregiverLink.caregiver_id == caregiver_id))
+@router.post("/caregivers/code", status_code=201)
+async def invite_code(body: CodeInviteIn, u: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
+    """An invite link / short code / QR for someone who may not have an account yet (single use, 7 days)."""
+    await orch.lock_patient(session, u.user_id)
+    priority = await _check_limit(session, u.user_id)
+    for _ in range(10):
+        code = links.new_code()
+        if not (await session.execute(select(CaregiverLink.link_id).where(CaregiverLink.invite_code == code))).first():
+            break
+    now = real_now()
+    link = CaregiverLink(patient_id=u.user_id, caregiver_id=None, status=links.PENDING, relationship_label=body.relationship,
+                         priority=priority, invite_code=code, invite_expires_at=now + timedelta(days=links.INVITE_DAYS),
+                         created_at=now)
+    session.add(link)
+    await session.commit()
+    return _link_view(link, None)
+
+
+async def _own_link(session: AsyncSession, u: User, link_id: int) -> CaregiverLink:
+    link = await session.get(CaregiverLink, link_id, with_for_update=True)
+    if link is None or link.patient_id != u.user_id or link.status == links.LinkStatus.removed.value:
+        raise HTTPException(404, "Caregiver not found")
+    return link
+
+
+@router.put("/caregivers/order")
+async def reorder(body: OrderIn, u: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
+    """Priority order (display + the order notifications go out; everyone is still alerted at once)."""
+    mine = {x.link_id: x for x in await _links(session, u.user_id)}
+    if set(body.link_ids) - set(mine):
+        raise HTTPException(404, "Caregiver not found")
+    for i, lid in enumerate(body.link_ids):
+        mine[lid].priority = i
+    rest = [x for lid, x in mine.items() if lid not in body.link_ids]
+    for i, x in enumerate(sorted(rest, key=lambda x: (x.priority, x.link_id)), start=len(body.link_ids)):
+        x.priority = i
+    await session.commit()
+    return await list_caregivers(u, session)
+
+
+@router.put("/caregivers/{link_id}")
+async def update_caregiver(link_id: int, body: LinkUpdateIn, u: User = Depends(current_patient),
+                           session: AsyncSession = Depends(get_session)):
+    """Relationship and what this caregiver may see. Effective on their next request."""
+    link = await _own_link(session, u, link_id)
+    data = body.model_dump(exclude_unset=True)
+    if "relationship" in data:
+        link.relationship_label = data.pop("relationship")
+    for k, v in data.items():
+        if v is not None:
+            setattr(link, k, v)
+    await session.commit()
+    cg = await session.get(User, link.caregiver_id) if link.caregiver_id else None
+    return _link_view(link, cg)
+
+
+@router.delete("/caregivers/{link_id}", status_code=204)
+async def remove_caregiver(link_id: int, u: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
+    """Remove a caregiver or cancel an invitation, effective immediately (they lose access on their next request)."""
+    link = await _own_link(session, u, link_id)
+    link.status, link.invite_code, link.responded_at = links.LinkStatus.removed.value, None, real_now()
+    await session.commit()
+
+
+# ------------------------------------------------------------------ doctors (phase C: the patient approves)
+async def _own_doctor_link(session: AsyncSession, u: User, link_id: int) -> DoctorLink:
+    link = await session.get(DoctorLink, link_id, with_for_update=True)
+    if link is None or link.patient_id != u.user_id or link.status in (links.LinkStatus.removed.value,
+                                                                         links.LinkStatus.declined.value):
+        raise HTTPException(404, "Doctor not found")
+    return link
+
+
+@router.get("/doctors")
+async def list_doctors(u: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
+    rows = (await session.execute(select(DoctorLink, User).join(User, User.user_id == DoctorLink.doctor_id).where(
+        DoctorLink.patient_id == u.user_id, DoctorLink.status.in_([links.PENDING, links.ACCEPTED]),
+        User.deleted_at.is_(None)).order_by(DoctorLink.link_id))).all()
+    return [{"link_id": l.link_id, "status": l.status, "doctor": {"name": d.name, "email": d.email, "phone": d.phone},
+             "created_at": l.created_at.isoformat() if l.created_at else None} for l, d in rows]
+
+
+@router.post("/doctors/{link_id}/approve")
+async def approve_doctor(link_id: int, u: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
+    link = await _own_doctor_link(session, u, link_id)
+    if link.status != links.PENDING:
+        raise HTTPException(409, "Not a pending request")
+    link.status, link.responded_at = links.ACCEPTED, real_now()
+    await session.commit()
+    return {"status": link.status}
+
+
+@router.post("/doctors/{link_id}/decline")
+async def decline_doctor(link_id: int, u: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
+    link = await _own_doctor_link(session, u, link_id)
+    link.status, link.responded_at = links.LinkStatus.declined.value, real_now()
+    await session.commit()
+    return {"status": link.status}
+
+
+@router.delete("/doctors/{link_id}", status_code=204)
+async def remove_doctor(link_id: int, u: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
+    link = await _own_doctor_link(session, u, link_id)
+    link.status, link.responded_at = links.LinkStatus.removed.value, real_now()
     await session.commit()
 
 

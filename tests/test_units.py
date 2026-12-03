@@ -108,8 +108,10 @@ async def test_emails_are_case_insensitive(api):
     assert r.status_code == 409
 
 
-async def test_patient_cannot_set_a_caregiver_password(api):
-    r = await api.http.post("/me/caregivers", headers=api.aalia,
-                            json={"name": "Mallory", "phone": "+1", "email": "mallory@example.com", "password": "known-by-patient"})
-    assert r.status_code == 201
-    assert (await api.http.post("/auth/login", json={"email": "mallory@example.com", "password": "known-by-patient"})).status_code == 401
+async def test_patient_cannot_create_caregiver_accounts(api):
+    """Phase C: a patient can only INVITE an existing caregiver (or share a code); never create or claim an account."""
+    assert (await api.http.post("/me/caregivers", headers=api.aalia,
+                                json={"name": "Mallory", "phone": "+1", "email": "mallory@example.com"})).status_code == 405
+    r = await api.http.post("/me/caregivers/invite", headers=api.aalia, json={"contact": "mallory@example.com"})
+    assert r.status_code == 404
+    assert (await api.http.post("/auth/login", json={"email": "mallory@example.com", "password": "x"})).status_code == 401

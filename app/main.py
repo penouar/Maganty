@@ -15,7 +15,7 @@ from .db import get_engine, get_sessionmaker
 from .i18n import LANGS
 from .migrate import migrate
 from .models import Alert, Reading
-from .routers import auth, caregiver, dev, notifications, patient, setup
+from .routers import auth, caregiver, dev, doctor, invites, notifications, patient, setup
 from .seed import seed_demo
 
 log = logging.getLogger("maganty")
@@ -67,7 +67,8 @@ app = FastAPI(title="Maganty API", version="1.0.0",
               lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
 
 api = APIRouter(prefix="/api")
-for r in (auth.router, setup.router, patient.router, caregiver.router, notifications.router, dev.router):
+for r in (auth.router, setup.router, patient.router, caregiver.router, doctor.router, invites.router, notifications.router,
+          dev.router):
     api.include_router(r)
 
 

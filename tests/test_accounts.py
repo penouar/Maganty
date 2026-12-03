@@ -102,16 +102,21 @@ async def test_register_duplicate_email_case_insensitive(api):
     assert r.status_code == 409
 
 
-async def test_caregiver_added_by_patient_can_claim_the_account_once(api):
-    r = await api.http.post("/me/caregivers", json={"name": "Nadia", "phone": "+212611", "email": "nadia@example.com"},
-                            headers=api.aalia)
-    assert r.status_code == 201
+async def test_legacy_placeholder_caregiver_can_register_once_but_link_stays_pending(api):
+    """Before Phase C a patient could type in a caregiver who had no account. That person can still register with
+    the email, but they only get a PENDING invitation: nothing is shared until they accept."""
+    from app.models import Role
+    aid = (await api.http.get("/auth/me", headers=api.aalia)).json()["user_id"]
+    async with get_sessionmaker()() as s:
+        ph = User(name="Nadia", role=Role.caregiver, phone="+212611", email="nadia@example.com", password_hash=None)
+        s.add(ph)
+        await s.flush()
+        s.add(CaregiverLink(patient_id=aid, caregiver_id=ph.user_id, status="pending"))
+        await s.commit()
     r = await api.http.post("/auth/register", json=reg("caregiver", email="nadia@example.com", name="Nadia B"))
     assert r.status_code == 201, r.text
-    # the existing account (and the patient's link) was claimed, not duplicated
-    cg = (await api.http.get("/me/caregivers", headers=api.aalia)).json()
-    assert [c["name"] for c in cg if c["email"] == "nadia@example.com"] == ["Nadia B"]
-    # ...but only once, and never as another role
+    inv = (await api.http.get("/caregiver/invitations", headers=bearer(r))).json()
+    assert [i["patient"]["name"] for i in inv] == ["Aalia"]
     assert (await api.http.post("/auth/register", json=reg("caregiver", email="nadia@example.com"))).status_code == 409
 
 
@@ -323,7 +328,7 @@ async def test_caregiver_deletes_account_patient_history_stays(api):
     assert r.status_code == 204
     async with get_sessionmaker()() as s:
         assert len((await s.execute(select(CaregiverReply))).scalars().all()) >= 1  # Aalia's record keeps the reply
-    cgs = [c["name"] for c in (await api.http.get("/me/caregivers", headers=api.aalia)).json()]
+    cgs = [c["caregiver"]["name"] for c in (await api.http.get("/me/caregivers", headers=api.aalia)).json()]
     assert cgs == ["Samir"]  # no longer linked
     hist = (await api.http.get("/alerts/history", headers=api.aalia))
     assert hist.status_code == 200 and "Deleted user" in hist.text

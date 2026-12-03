@@ -14,6 +14,7 @@ export function takeNotice(): string | null {
 
 export type RegisterBody = {
   role: Role; name: string; email: string; phone: string; password: string; language: string; accept_terms: boolean;
+  invite_code?: string;
 };
 
 type Ctx = {

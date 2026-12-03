@@ -37,6 +37,7 @@ class RegisterIn(_Email):
     phone: str = Field(pattern=PHONE_PATTERN)
     language: str = Field(default="darija", pattern=LANG_PATTERN)
     accept_terms: bool = False  # terms + privacy notice + "prototype, not a medical device"
+    invite_code: str | None = Field(default=None, max_length=20)  # register from an invite link = accept it
 
     @field_validator("name")
     @classmethod
@@ -125,10 +126,34 @@ class SettingsIn(BaseModel):
     emergency_number: str | None = Field(default=None, max_length=32)
 
 
-class CaregiverIn(_Email):
-    name: str
-    phone: str
-    email: EmailStr
+RELATIONSHIPS = ("child", "spouse", "parent", "sibling", "grandchild", "friend", "neighbour", "other")
+Relationship = Literal["child", "spouse", "parent", "sibling", "grandchild", "friend", "neighbour", "other"]
+
+
+class InviteIn(BaseModel):
+    """Invite a REGISTERED caregiver by their email or phone number."""
+    contact: str = Field(min_length=3, max_length=200)
+    relationship: Relationship | None = None
+
+
+class CodeInviteIn(BaseModel):
+    relationship: Relationship | None = None
+
+
+class LinkUpdateIn(BaseModel):
+    relationship: Relationship | None = None
+    share_location: bool | None = None
+    share_medical_context: bool | None = None
+    share_history: bool | None = None
+
+
+class OrderIn(BaseModel):
+    link_ids: list[int] = Field(min_length=1, max_length=20)
+
+
+class DoctorRequestIn(BaseModel):
+    """A doctor asks a patient (by email or phone) for access."""
+    contact: str = Field(min_length=3, max_length=200)
 
 
 class PlanItemIn(BaseModel):

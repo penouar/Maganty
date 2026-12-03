@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactElement } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { I18nProvider, useI18n } from "./i18n";
 import { SessionProvider, useSession } from "./lib/session";
 import type { Role } from "./lib/api";
@@ -10,6 +10,7 @@ const PatientApp = lazy(() => import("./patient/PatientApp"));
 const CaregiverApp = lazy(() => import("./caregiver/CaregiverApp"));
 const DoctorApp = lazy(() => import("./doctor/DoctorApp"));
 const DevPage = lazy(() => import("./pages/DevPage"));
+const Invite = lazy(() => import("./pages/Invite"));
 const Register = lazy(() => import("./pages/AuthPages").then((m) => ({ default: m.Register })));
 const ForgotPassword = lazy(() => import("./pages/AuthPages").then((m) => ({ default: m.ForgotPassword })));
 const ResetPassword = lazy(() => import("./pages/AuthPages").then((m) => ({ default: m.ResetPassword })));
@@ -25,7 +26,10 @@ function Routed() {
   const { session } = useSession();
   const home = !session ? "/login" : HOME[session.role] ?? "/login";
   const only = (role: Role, el: ReactElement) => (!session ? <Navigate to="/login" replace /> : session.role === role ? el : <Navigate to={home} replace />);
-  const signedOut = (el: ReactElement) => (session ? <Navigate to={home} replace /> : el);
+  // ?next= only ever leads back to an invitation page of THIS app (no open redirect)
+  const next = new URLSearchParams(useLocation().search).get("next");
+  const safeNext = next && /^\/invite\/[A-Za-z0-9-]{4,20}$/.test(next) ? next : null;
+  const signedOut = (el: ReactElement) => (session ? <Navigate to={safeNext ?? home} replace /> : el);
   return (
     <Suspense fallback={<Loading />}>
       <Routes>
@@ -37,6 +41,7 @@ function Routed() {
         <Route path="/patient/*" element={only("patient", <PatientApp />)} />
         <Route path="/caregiver/*" element={only("caregiver", <CaregiverApp />)} />
         <Route path="/doctor/*" element={only("doctor", <DoctorApp />)} />
+        <Route path="/invite/:code" element={<Invite />} />
         <Route path="/dev" element={<DevPage />} />
         <Route path="*" element={<Navigate to={home} replace />} />
       </Routes>

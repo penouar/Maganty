@@ -73,6 +73,12 @@ async def register(body: RegisterIn, request: Request, resp: Response, session: 
     if is_demo_email(body.email):  # reserved for demo accounts: answered like a taken email
         raise HTTPException(409, "Email already registered")
     role = Role(body.role)
+    invite = None
+    if body.invite_code:  # registering from an invite link = accepting it (one flow); only caregivers
+        if role != Role.caregiver:
+            raise HTTPException(422, "An invitation can only be accepted by a caregiver account")
+        from .invites import find_invite
+        invite = await find_invite(session, body.invite_code, lock=True)
     u = await _by_email(session, body.email)
     if u is not None:
         # a caregiver added by a patient before they had an account (no password yet) can claim it once
@@ -89,6 +95,9 @@ async def register(body: RegisterIn, request: Request, resp: Response, session: 
     await session.flush()
     if role == Role.patient:
         session.add(PatientSetting(patient_id=u.user_id, language=body.language))
+    if invite is not None:
+        from .invites import bind_invite
+        await bind_invite(session, invite, u)
     return await _signed_in(session, resp, u)
 
 

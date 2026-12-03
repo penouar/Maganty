@@ -213,3 +213,22 @@ input[type=range] { width: 100%; height: 40px; accent-color: var(--accent); }
 .row-between { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: default; }
 .perm h2 { display: flex; gap: 10px; align-items: center; }
 .btn:disabled { opacity: .5; cursor: not-allowed; }
+
+/* ------------------------------------------------------------ caregivers / invitations (phase C) */
+.stack { display: grid; gap: 14px; }
+.cg .cg-who { display: grid; gap: 2px; }
+.chip.st-pending, .chip.st-expired { background: var(--amber-soft); color: #78350f; }
+.chip.st-accepted { background: var(--green-soft); color: #14532d; }
+.chip.st-declined { background: var(--red-soft); color: #7f1d1d; }
+.reach { font-size: var(--fs-small); }
+.reach.ok { color: var(--green); }
+.reach.warn { color: var(--amber); }
+.invite-share { display: grid; gap: 10px; justify-items: center; text-align: center; border-top: 1px solid var(--line); padding-top: 12px; }
+.invite-share .code { font-size: 2rem; font-weight: 800; letter-spacing: .12em; font-family: ui-monospace, Menlo, Consolas, monospace; }
+.invite-share .qr { width: 180px; height: 180px; image-rendering: pixelated; background: #fff; padding: 6px; border-radius: 8px; }
+.invite-share .url { word-break: break-all; }
+details summary { min-height: 48px; display: flex; align-items: center; cursor: pointer; font-weight: 700; }
+.who-alerted ul { list-style: none; padding: 0; margin: 4px 0 0; display: grid; gap: 4px; }
+.switcher { display: flex; gap: 8px; flex-wrap: wrap; }
+.switcher .btn { flex: 1 1 120px; }
+.item.hist { cursor: default; }

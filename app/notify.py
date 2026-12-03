@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from . import clock, realtime
 from .agent import guardrails
 from .config import get_settings
-from .models import Action, Alert, CaregiverLink, Notification, StopReason, User
+from .models import Action, Alert, Notification, StopReason, User
 
 # reason keys -> English text (the apps translate the keys themselves)
 REASON_TEXT = {
@@ -88,9 +88,9 @@ async def _create(session: AsyncSession, user_id: int, *, kind: str, title: str,
 
 
 async def caregivers_of(session: AsyncSession, patient_id: int) -> list[User]:
-    return list((await session.execute(
-        select(User).join(CaregiverLink, CaregiverLink.caregiver_id == User.user_id)
-        .where(CaregiverLink.patient_id == patient_id).order_by(User.user_id))).scalars().all())
+    """ACCEPTED caregivers only, in the patient's priority order (all are notified at once)."""
+    from .links import accepted_caregivers
+    return [u for u, _ in await accepted_caregivers(session, patient_id)]
 
 
 async def notify_alert(session: AsyncSession, alert: Alert, action: Action, *, emergency: bool) -> int:
@@ -108,6 +108,15 @@ async def notify_alert(session: AsyncSession, alert: Alert, action: Action, *, e
                       body=body, priority="emergency" if emergency else "normal", alert=alert, action=action, data=data)
         count += 1
     return count
+
+
+async def notify_invitation(session: AsyncSession, caregiver: User, patient: User, link) -> Notification:
+    """A patient invites a registered caregiver (they accept or decline in their app)."""
+    return await _create(session, caregiver.user_id, kind="invitation", title=f"{patient.name} invites you to be their caregiver",
+                         body=f"{patient.name} would like you to receive their alerts. Open Maganty to accept or decline.",
+                         priority="normal", alert=None, action=None,
+                         data={"patient": patient.name, "category": "invitation", "link_id": link.link_id,
+                               "relationship": link.relationship_label})
 
 
 async def notify_call_failed(session: AsyncSession, alert: Alert) -> int:

@@ -111,7 +111,13 @@ async def user_from_token(token: str | None, session: AsyncSession, kind: str = 
 
 async def current_user(creds: HTTPAuthorizationCredentials | None = Depends(_bearer),
                        session: AsyncSession = Depends(get_session)) -> User:
-    return await user_from_token(creds.credentials if creds else None, session)
+    user = await user_from_token(creds.credentials if creds else None, session)
+    # "opened the app recently" (shown to the patient as caregiver reachability); at most one write a minute
+    now = real_now()
+    if user.last_seen_at is None or (now - _aware(user.last_seen_at)).total_seconds() > 60:
+        user.last_seen_at = now
+        await session.commit()
+    return user
 
 
 async def current_patient(user: User = Depends(current_user)) -> User:
@@ -123,6 +129,12 @@ async def current_patient(user: User = Depends(current_user)) -> User:
 async def current_caregiver(user: User = Depends(current_user)) -> User:
     if user.role != Role.caregiver:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Caregivers only")
+    return user
+
+
+async def current_doctor(user: User = Depends(current_user)) -> User:
+    if user.role != Role.doctor:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Doctors only")
     return user
 
 

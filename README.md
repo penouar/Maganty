@@ -122,7 +122,29 @@ Sign in as Aalia in one browser and Samira in another; open `/dev` in Aalia's br
   alerted and nobody confirmed within 2 minutes, the escalation is an emergency-priority alert to them (with consent it
   would be the call). The home screen shows a permanent warning while the call is off, and another when there is no
   caregiver. Consent can be changed at any time in Settings.
-* **Doctors** can sign in and manage their account; they see no patient data until patient linking (Phase C).
+* **Doctors** can sign in and manage their account; they see patient data only after a patient approves them (Phase C).
+
+## Caregivers and doctors (phase C: invitations)
+* **The rule**: only **accepted** caregivers receive alerts or see anything (`app/links.py` is the single place that
+  decides). Pending, declined, expired and removed links get nothing.
+* **Inviting** (Caregivers page, 👥, and onboarding): search a registered caregiver by **email or phone** (they get an
+  in-app invitation and accept or decline), or create an **invite link / short code / QR code** for someone without an
+  account. The link opens `/invite/<code>`: it shows who is inviting (first name only), and the person signs in or
+  creates a caregiver account; creating the account from the link *is* the acceptance. A code works once and expires
+  after 7 days; code lookups are rate-limited. Patients can no longer create caregiver accounts.
+* **Per caregiver**: relationship, priority order, and what they may see - location, medicines / restrictions, alert
+  history (each AND the patient's global switches). **Everyone accepted is alerted at the same time**; the priority is
+  the order shown and sent, never a delay. Removing a caregiver (or a caregiver choosing "stop following") takes
+  effect on their next request: the alert details and history answer 404. Max 5 caregivers (pending + accepted).
+* **Caregivers** can follow several patients (switcher), see invitations (📨 badge), and the history of patients who
+  share it (finished alerts only).
+* **Reachability** on the patient's home and Caregivers page: "online now" (live connection), "opened the app ..."
+  (last request), and "notifications are off on their phone" (reported by their browser). Only what was observed.
+* **Doctors** ask a patient for access by email or phone; the patient approves, declines or later removes the doctor.
+  An approved doctor edits the medical plan and reads **finished** alerts; doctors never get notifications and never
+  see a running alert. Until approval they see nothing (404).
+* **Migration 0006**: links that existed before become accepted (so a running deployment keeps alerting), except
+  links to caregivers who never registered, which become pending.
 
 ## Notifications (phase 1: in-app, no SMS)
 Caregiver alerts, emergency alerts and "the emergency call failed" are **in-app notifications** (`app/notify.py`),

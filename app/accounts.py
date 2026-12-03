@@ -8,7 +8,7 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .models import (
-    Action, Alert, Approval, CaregiverLink, CaregiverReply, MedicalPlan, ModelCall, MonitoringPause, Notification,
+    Action, Alert, Approval, CaregiverLink, CaregiverReply, DoctorLink, MedicalPlan, ModelCall, MonitoringPause, Notification,
     PasswordReset, PatientSetting, QuestionAnswer, Reading, RefreshToken, Role, User,
 )
 from .security import real_now
@@ -34,6 +34,7 @@ async def erase_user(session: AsyncSession, user: User) -> None:
             await session.execute(delete(model).where(col == uid))
     await session.execute(delete(CaregiverLink).where(or_(CaregiverLink.patient_id == uid,
                                                           CaregiverLink.caregiver_id == uid)))
+    await session.execute(delete(DoctorLink).where(or_(DoctorLink.patient_id == uid, DoctorLink.doctor_id == uid)))
     # A caregiver's notifications about a patient's alert are that PATIENT's delivery record (status honesty):
     # they stay, attached to the "Deleted user" row. (A patient's own alerts and their notifications went above.)
     await session.execute(delete(RefreshToken).where(RefreshToken.user_id == uid))

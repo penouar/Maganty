@@ -5,11 +5,11 @@ from datetime import timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from . import clock, i18n, notify
+from . import clock, i18n, links, notify
 from .agent import orchestrator as orch
 from .config import get_settings
 from .models import (
-    Action, ActionStatus, Alert, AlertState, CaregiverLink, MedicalPlan, MonitoringPause, Notification, Outcome,
+    Action, ActionStatus, Alert, AlertState, CaregiverLink, DoctorLink, MedicalPlan, MonitoringPause, Notification, Outcome,
     PatientSetting, Reading, Tool, User,
 )
 from .rules import is_abnormal_value
@@ -73,17 +73,25 @@ async def patient_state(session: AsyncSession, user: User) -> dict:
         if last and now - clock.aware(last.closed_at or last.time) < timedelta(minutes=10):
             alert = last
 
-    caregivers = (await session.execute(select(User).join(CaregiverLink, CaregiverLink.caregiver_id == User.user_id)
-                                        .where(CaregiverLink.patient_id == user.user_id)
-                                        .order_by(User.user_id))).scalars().all()
-    names = {c.user_id: c.name for c in caregivers}
+    accepted = await links.accepted_caregivers(session, user.user_id)
+    caregivers = [c for c, _ in accepted]
+    # names of everyone who was ever notified (a caregiver removed since still appears in this alert's status)
+    names = {u.user_id: u.name for u in (await session.execute(select(User).join(
+        Notification, Notification.user_id == User.user_id).where(Notification.alert_id == (alert.alert_id if alert else -1)))).scalars()}
+    names.update({c.user_id: c.name for c in caregivers})
+    pending_doctors = (await session.execute(select(DoctorLink).where(
+        DoctorLink.patient_id == user.user_id, DoctorLink.status == links.PENDING))).scalars().all()
     out = {"language": lang, "color": _color(alert, abnormal), "latest_reading": reading_view(latest),
            "patient_name": user.name, "caregivers": [c.name for c in caregivers],
            "paused": await session.get(MonitoringPause, user.user_id) is not None,
            "idle_message": i18n.t("idle_careful" if abnormal else "idle_ok", lang), "alert": None,
            "max_questions": s.max_questions,
            # warnings on the home screen: no emergency call allowed / nobody to alert
-           "call_consent": bool(setting and setting.call_consent), "onboarded": user.onboarded_at is not None}
+           "call_consent": bool(setting and setting.call_consent), "onboarded": user.onboarded_at is not None,
+           # phase C: who will be alerted (accepted only, priority order) and whether we last saw them reachable
+           "caregiver_status": [{"name": c.name, "relationship": l.relationship_label, **links.reachability(c)}
+                                for c, l in accepted],
+           "doctor_requests": len(pending_doctors)}
     if alert:
         q = orch._pending(alert)
         answered = [x for x in alert.questions if x.answer is not None]
@@ -127,8 +135,10 @@ async def caregiver_alert_view(session: AsyncSession, alert: Alert, caregiver_id
     setting = await session.get(PatientSetting, patient.user_id)
     plan = (await session.execute(select(MedicalPlan).where(MedicalPlan.user_id == patient.user_id))).scalars().all()
     r = alert.trigger_reading
-    share_loc = bool(setting and setting.share_location and alert.latitude is not None)
-    share_med = bool(setting and setting.share_medical_context)
+    # both the patient's global switch AND this caregiver's own permission must allow it
+    link = await links.caregiver_link(session, patient.user_id, caregiver_id)
+    share_loc = bool(setting and setting.share_location and link and link.share_location and alert.latitude is not None)
+    share_med = bool(setting and setting.share_medical_context and link and link.share_medical_context)
     caregiver_action = next((a for a in alert.actions if a.tool == Tool.send_caregiver_alert), None)
     mine = [a for a in alert.actions if any(n.user_id == caregiver_id for n in a.notifications)]
     my_action = mine[0] if mine else caregiver_action
@@ -168,9 +178,27 @@ async def caregiver_alert_view(session: AsyncSession, alert: Alert, caregiver_id
 
 
 async def caregiver_alerts(session: AsyncSession, caregiver_id: int) -> list[Alert]:
-    ids = (await session.execute(select(Notification.alert_id).where(
-        Notification.user_id == caregiver_id, Notification.alert_id.is_not(None)).distinct())).scalars().all()
+    """Alerts this caregiver was notified about, for patients they still follow (accepted link)."""
+    ids = (await session.execute(select(Notification.alert_id).join(Alert, Alert.alert_id == Notification.alert_id)
+                                 .join(CaregiverLink, (CaregiverLink.patient_id == Alert.user_id)
+                                       & (CaregiverLink.caregiver_id == caregiver_id) & (CaregiverLink.status == links.ACCEPTED))
+                                 .where(Notification.user_id == caregiver_id).distinct())).scalars().all()
     if not ids:
         return []
     rows = (await session.execute(orch._alert_query().where(Alert.alert_id.in_(ids)).order_by(Alert.alert_id.desc()))).scalars().all()
     return list(rows)
+
+
+# ------------------------------ history for caregivers (if shared) and doctors ------------------------------
+async def closed_history(session: AsyncSession, patient_id: int, limit: int = 30) -> list[dict]:
+    """Finished alerts only: doctors (and caregivers the patient shares history with) never see a live alert here."""
+    rows = (await session.execute(orch._alert_query().where(Alert.user_id == patient_id, Alert.state == AlertState.closed)
+                                  .order_by(Alert.alert_id.desc()).limit(limit))).scalars().all()
+    return [{"alert_id": a.alert_id, "time": clock.aware(a.time).isoformat(),
+             "closed_at": clock.aware(a.closed_at).isoformat() if a.closed_at else None,
+             "trigger_source": a.trigger_source, "outcome": a.outcome.value if a.outcome else None,
+             "stop_reason": a.stop_reason.value if a.stop_reason else None, "uncertain": a.uncertain,
+             "escalated": a.escalated, "readings": {"heart_rate": a.trigger_reading.heart_rate, "oxygen": a.trigger_reading.oxygen},
+             "reasons": notify.reason_keys(a),
+             "answers": [{"key": q.key, "question": q.question, "answer": q.answer} for q in a.questions if q.answer]}
+            for a in rows]

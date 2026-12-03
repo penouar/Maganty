@@ -115,6 +115,9 @@ class User(Base):
     terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     onboarded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # patient wizard finished
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # personal data erased
+    # ADDED (phase C): reachability shown to the patient ("opened the app recently", "notifications off")
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    notif_permission: Mapped[str | None] = mapped_column(String(10))  # granted | denied | default (browser)
 
     setting: Mapped["PatientSetting | None"] = relationship(back_populates="patient", uselist=False)
 
@@ -135,14 +138,47 @@ class PatientSetting(Base):
     patient: Mapped[User] = relationship(back_populates="setting")
 
 
+class LinkStatus(str, enum.Enum):
+    """ADDED (phase C): invitation states. Only ACCEPTED links receive alerts or see any data."""
+    pending = "pending"
+    accepted = "accepted"
+    declined = "declined"
+    removed = "removed"
+
+
 class CaregiverLink(Base):
     __tablename__ = "caregiver_links"
     __table_args__ = (UniqueConstraint("patient_id", "caregiver_id"),)
     link_id: Mapped[int] = mapped_column(Integer, primary_key=True)
     patient_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"), index=True)
-    caregiver_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"), index=True)
+    # None while an invite link / code has not been used yet
+    caregiver_id: Mapped[int | None] = mapped_column(ForeignKey("users.user_id"), index=True)
+    # ADDED (phase C): invitation + per-caregiver settings
+    status: Mapped[str] = mapped_column(String(12), default=LinkStatus.pending.value, server_default="accepted")
+    relationship_label: Mapped[str | None] = mapped_column("relationship", String(40))
+    priority: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # 0 = first
+    share_location: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    share_medical_context: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    share_history: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    invite_code: Mapped[str | None] = mapped_column(String(12), unique=True)  # link / code / QR invitations
+    invite_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    responded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
-    caregiver: Mapped[User] = relationship(foreign_keys=[caregiver_id])
+    caregiver: Mapped["User | None"] = relationship(foreign_keys=[caregiver_id])
+
+
+class DoctorLink(Base):
+    """ADDED (phase C): a doctor asks for access, the patient approves. Doctors edit the medical plan and see the
+    alert history; they never receive live alerts."""
+    __tablename__ = "doctor_links"
+    __table_args__ = (UniqueConstraint("patient_id", "doctor_id"),)
+    link_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    patient_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"), index=True)
+    doctor_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"), index=True)
+    status: Mapped[str] = mapped_column(String(12), default=LinkStatus.pending.value)
+    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    responded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Reading(Base):

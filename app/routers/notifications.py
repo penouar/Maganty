@@ -1,5 +1,8 @@
 """In-app notification inbox + live stream (Server-Sent Events). Works for every role."""
 import asyncio
+from typing import Literal
+
+from pydantic import BaseModel
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
@@ -15,6 +18,18 @@ from ..models import Action, Notification, User
 from ..security import current_user, make_stream_ticket, user_from_token
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
+
+
+class PresenceIn(BaseModel):
+    notifications: Literal["granted", "denied", "default", "unsupported"]
+
+
+@router.post("/presence")
+async def presence(body: PresenceIn, user: User = Depends(current_user), session: AsyncSession = Depends(get_session)):
+    """The app reports whether the browser allows notifications (shown to the patient as caregiver reachability)."""
+    user.notif_permission = body.notifications
+    await session.commit()
+    return {"notifications": user.notif_permission}
 
 
 @router.get("")

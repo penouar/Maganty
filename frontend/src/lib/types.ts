@@ -18,13 +18,31 @@ export type PatientState = {
   language: string; color: "green" | "orange" | "red"; latest_reading: Reading | null; patient_name: string;
   caregivers: string[]; paused: boolean; idle_message: string; alert: PatientAlert | null; max_questions: number;
   call_consent: boolean; onboarded: boolean;
+  caregiver_status: ({ name: string; relationship: string | null } & Reachability)[]; doctor_requests: number;
+};
+export type Reachability = { live: boolean; last_seen: string | null; notifications: string | null; reachable: boolean };
+export type CaregiverLinkView = {
+  link_id: number; status: "pending" | "accepted" | "declined" | "expired"; relationship: string | null; priority: number;
+  share_location: boolean; share_medical_context: boolean; share_history: boolean; created_at: string | null;
+  caregiver: { user_id: number; name: string; phone: string; email: string } | null;
+  invite: { code: string; url: string; expires_at: string | null } | null; reachability: Reachability | null;
+};
+export type DoctorLinkView = { link_id: number; status: "pending" | "accepted"; doctor: { name: string; email: string; phone: string }; created_at: string | null };
+export type HistoryItem = {
+  alert_id: number; time: string; closed_at: string | null; trigger_source: string; outcome: string | null; stop_reason: string | null;
+  uncertain: boolean; escalated: boolean; readings: { heart_rate: number; oxygen: number }; reasons: string[];
+  answers: { key: string; question: string; answer: string }[];
 };
 export type Notification = {
   notification_id: number; kind: string; title: string; body: string; priority: "normal" | "emergency";
   data: { patient?: string; category?: string; reasons?: string[] }; alert_id: number | null;
   created_at: string; delivered_at: string | null; seen_at: string | null; acknowledged_at: string | null;
 };
-export type CaregiverPatient = { user_id: number; name: string; phone: string; paused: boolean; latest_reading: Reading | null };
+export type CaregiverPatient = {
+  user_id: number; name: string; phone: string; paused: boolean; latest_reading: Reading | null; relationship: string | null;
+  shares: { location: boolean; medical_context: boolean; history: boolean };
+};
+export type Invitation = { link_id: number; patient: { user_id: number; name: string }; relationship: string | null; invited_at: string | null };
 export type CaregiverAlert = {
   alert_id: number; patient: { name: string; phone: string }; time: string; category: string; preview: string;
   readings: { heart_rate: number; oxygen: number };

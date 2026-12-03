@@ -93,12 +93,6 @@ async def build_facts(session: AsyncSession, alert: Alert, lang: str, questions_
 
 
 # ---------- irreversible tools (behind the gate) ------------------------------
-async def _caregivers(session: AsyncSession, patient_id: int) -> list[User]:
-    return list((await session.execute(
-        select(User).join(CaregiverLink, CaregiverLink.caregiver_id == User.user_id)
-        .where(CaregiverLink.patient_id == patient_id))).scalars().all())
-
-
 def _maps_link(lat, lon) -> str:
     return f"https://maps.google.com/?q={lat},{lon}"
 

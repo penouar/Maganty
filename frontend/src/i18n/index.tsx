@@ -1,11 +1,13 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { STRINGS as BASE } from "./strings";
 import { ACCOUNT_STRINGS as ACC } from "./accounts";
+import { LINK_STRINGS as LNK } from "./links";
 import { load, save } from "../lib/storage";
 
 export type Lang = "darija" | "ar" | "fr" | "en";
 const STRINGS = {
-  en: { ...BASE.en, ...ACC.en }, fr: { ...BASE.fr, ...ACC.fr }, darija: { ...BASE.darija, ...ACC.darija }, ar: { ...BASE.ar, ...ACC.ar },
+  en: { ...BASE.en, ...ACC.en, ...LNK.en }, fr: { ...BASE.fr, ...ACC.fr, ...LNK.fr },
+  darija: { ...BASE.darija, ...ACC.darija, ...LNK.darija }, ar: { ...BASE.ar, ...ACC.ar, ...LNK.ar },
 };
 export type Key = keyof typeof STRINGS.en;
 export type Vars = Record<string, string | number>;
