@@ -6,3 +6,5 @@ test.db
 frontend/node_modules/
 app/static/dist/
 reports/
+frontend/playwright-report/
+frontend/test-results/

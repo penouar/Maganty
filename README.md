@@ -374,3 +374,28 @@ automatically (`RENDER_EXTERNAL_URL`). The app reads the port from `$PORT`.
 
 Free-plan notes: the web service sleeps after 15 min without traffic (the first request then takes ~1 min),
 and a free Render database expires after 30 days (create a new one, or upgrade).
+
+
+## Browser tests, CI and hardening (phase G)
+* **Playwright + axe** (`frontend/e2e`, phone / tablet / desktop): register → onboarding → invite link → the caregiver
+  creates an account from it → reading → check-in → caregiver pop-up → "I'm coming"; emergency + cancel; no-answer
+  escalation; login errors; menus per role; right-to-left; offline banner; WCAG 2.1 A/AA scans (no serious or critical
+  violation); every test fails on a console error. Run against a local stack:
+  `RATE_REGISTER_PER_IP=1000 docker compose up -d` then `cd frontend && PW_CHANNEL=chrome npm run e2e`.
+* **CI** (`.github/workflows/ci.yml`): lint, secret scan, tests on SQLite and PostgreSQL, the SRD evaluation on the
+  mock, TypeScript, build, `npm audit`, and the Playwright suite against PostgreSQL.
+* **Hardening**: authorization tested on every endpoint; API docs off in production; `/health` checks the database
+  (503 if it does not answer); our own access log never writes query strings (reset tokens, stream tickets) and
+  uvicorn's is off; `LOG_FORMAT=json` for structured logs; no CORS (same-origin only); react-router / vite upgraded
+  (`npm audit`: 0 vulnerabilities); caregivers get a system notification + an unread count in the tab title when the
+  tab is in the background.
+
+## Known limitations
+* **The AI is a rule-based mock** (`MODEL_PROVIDER=mock`). Real-model support exists (`MODEL_PROVIDER=anthropic`) but
+  is disabled; its questions, thresholds, scores and caregiver guidance are placeholders *pending clinical review*.
+* The emergency call to 15 is **always simulated**. There is no SMS and no email: notifications are in-app only, and
+  "forgot password" shows the link on screen outside production (anyone can reset a demo/staging account).
+* Real smartwatches are not connected: the watch is simulated (developer tool).
+* Rate limits are per process (in memory); emails are not verified; the Darija and Arabic texts need a native
+  speaker's review (`docs/native-review/`).
+* Not tested on real phones: speech recognition, vibration, PWA install, system notifications on mobile browsers.

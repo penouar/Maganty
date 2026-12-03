@@ -38,7 +38,7 @@ export function TrendChart({ days, baseline }: { days: TrendDay[]; baseline: num
   return (
     <div className="trend" dir="ltr" ref={box}>
       <div className="trend-tip" aria-live="polite">{hi != null ? tip(days[hi]) : baseline ? t("baselineL", { n: baseline }) : "\u00a0"}</div>
-      <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label={`${t("trendT")}. ${t("trendS")}`}>
+      <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="group" aria-label={`${t("trendT")}. ${t("trendS")}`}>
         {ticks.map((v) => (
           <g key={v}>
             <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} className="grid" />
@@ -54,7 +54,7 @@ export function TrendChart({ days, baseline }: { days: TrendDay[]; baseline: num
         {days.map((d, i) => <text key={d.day} x={x(i)} y={H - 8} className="axis" textAnchor="middle">{label(d.day)}</text>)}
         {hi != null && <line x1={x(hi)} x2={x(hi)} y1={T} y2={H - B} className="cross" />}
         {days.map((d, i) => (
-          <rect key={d.day} x={x(i) - step / 2} width={step} y={0} height={H - B} className="hit" tabIndex={0} aria-label={tip(d)}
+          <rect key={d.day} x={x(i) - step / 2} width={step} y={0} height={H - B} className="hit" role="button" tabIndex={0} aria-label={tip(d)}
             onMouseEnter={() => setHi(i)} onMouseLeave={() => setHi(null)} onFocus={() => setHi(i)} onBlur={() => setHi(null)} />
         ))}
       </svg>

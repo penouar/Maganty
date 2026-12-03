@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     baseline_days: int = 14
     baseline_min_readings: int = 5
 
+    log_format: str = "text"  # text | json (one JSON object per line)
+    log_level: str = "INFO"
+
     # development | staging | production. Production always switches the developer tools off.
     app_env: str = "development"
     # Developer tools: watch simulator (/dev), skip waiting, reset, call log. The emergency call is ALWAYS simulated.

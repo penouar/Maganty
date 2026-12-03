@@ -148,6 +148,21 @@ export default function CaregiverApp() {
     return () => window.clearInterval(ringing.current ?? undefined);
   }, [popup?.notification_id]);  // eslint-disable-line react-hooks/exhaustive-deps
 
+  // the tab in the background (phone locked, other tab open): the title counts unread alerts, and the system shows a
+  // notification for each new alert (an emergency stays on screen until clicked) - if the browser allows it
+  useEffect(() => { document.title = unread ? `(${unread}) Maganty` : "Maganty"; return () => { document.title = "Maganty"; }; }, [unread]);
+  const shown = useRef(new Set<number>());
+  useEffect(() => {
+    if (!popup || shown.current.has(popup.notification_id) || !document.hidden) return;
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    shown.current.add(popup.notification_id);
+    const [title, body] = noteText(popup, t);
+    try {
+      const n = new Notification(title, { body, tag: `maganty-${popup.notification_id}`, requireInteraction: popup.priority === "emergency" });
+      n.onclick = () => { window.focus(); open(popup.alert_id); n.close(); };
+    } catch { /* some mobile browsers only allow notifications from a service worker */ }
+  });  // eslint-disable-line react-hooks/exhaustive-deps
+
   const open = (alertId: number | null) => { if (alertId) nav(`/caregiver/alerts/${alertId}`); };
   const openNote = (n: Notification) => {
     if (n.alert_id) return open(n.alert_id);

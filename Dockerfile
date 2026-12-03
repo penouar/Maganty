@@ -25,4 +25,5 @@ USER maganty
 EXPOSE 8000
 # One worker: the deadline scheduler runs inside the app process (row locks also make a second worker safe).
 # Render (and most hosts) pass the port in $PORT; locally it is 8000.
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips=*"]
+# --no-access-log: our own access log (app/logs.py) never writes query strings (stream tickets, reset tokens)
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips=* --no-access-log"]

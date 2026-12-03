@@ -4,11 +4,11 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import APIRouter, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
-from . import clock, reminders
+from . import clock, logs, reminders
 from .agent import orchestrator as orch
 from .config import get_settings
 from .db import get_engine, get_sessionmaker
@@ -19,6 +19,7 @@ from .routers import auth, caregiver, dev, doctor, invites, notifications, patie
 from .seed import seed_demo
 
 log = logging.getLogger("maganty")
+logs.configure(get_settings().log_format, get_settings().log_level)
 
 
 async def scheduler_loop():
@@ -102,12 +103,23 @@ app.include_router(api)
 
 @app.get("/health", tags=["meta"])
 async def health():
+    """Liveness + database check (Render's health check uses /health): 503 if the database does not answer."""
     s = get_settings()
-    return {"status": "ok", "env": s.app_env, "model": s.model_provider, "dev_tools": s.dev_tools_enabled}
+    out = {"status": "ok", "env": s.app_env, "model": s.model_provider, "dev_tools": s.dev_tools_enabled, "db": "ok"}
+    try:
+        async with get_sessionmaker()() as session:
+            await asyncio.wait_for(session.execute(text("SELECT 1")), timeout=3)
+    except Exception:  # noqa: BLE001
+        log.warning("health check: database unreachable")
+        return JSONResponse({**out, "status": "degraded", "db": "down"}, status_code=503)
+    return out
 
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
+    # the API documentation exists only outside production (it maps every endpoint for an attacker)
+    if get_settings().app_env == "production" and request.url.path in ("/api/docs", "/api/openapi.json", "/api/docs/oauth2-redirect"):
+        return JSONResponse({"detail": "Not Found"}, status_code=404)
     resp = await call_next(request)
     h = resp.headers
     h.setdefault("X-Content-Type-Options", "nosniff")
@@ -146,3 +158,6 @@ async def spa(path: str):
     if not index.is_file():
         return PlainTextResponse("The app is not built. Run: cd frontend && npm ci && npm run build", status_code=503)
     return FileResponse(index, headers={"Cache-Control": "no-cache"})
+
+
+app.add_middleware(logs.AccessLog)  # outermost: logs every request's path (never its query string)
