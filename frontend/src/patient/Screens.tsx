@@ -28,17 +28,40 @@ export function Vitals({ S }: { S: PatientState }) {
 }
 
 /** Patient home: one big colour circle + one big button (PRD). */
+/** v4 design: the live heart rate (big number + sparkline of the last readings), one sentence, one big button. */
+function HeartLive({ S, alert = false, small = false }: { S: PatientState; alert?: boolean; small?: boolean }) {
+  const r = S.latest_reading;
+  const hist = useRef<{ t: string; hr: number }[]>([]);
+  if (r && hist.current[hist.current.length - 1]?.t !== r.time) hist.current = [...hist.current, { t: r.time, hr: r.heart_rate }].slice(-40);
+  const pts = hist.current.length > 1 ? hist.current : r ? [{ t: "a", hr: r.heart_rate }, { t: "b", hr: r.heart_rate }] : [];
+  const y = (v: number) => (58 - (Math.min(Math.max(v, 40), 150) - 40) / 110 * 54).toFixed(1);
+  const d = pts.map((p, i) => `${i ? "L" : "M"}${(i / (pts.length - 1) * 200).toFixed(1)} ${y(p.hr)}`).join("");
+  return (
+    <div className={`live-hr ${alert ? "bad" : ""}`} dir="ltr">
+      <div className={`num ${small ? "s" : ""}`}><span className="hrn">{S.paused || !r ? "--" : r.heart_rate}</span><small>bpm</small>
+        {!small && r && !S.paused && <small className="o2">· {r.oxygen}% SpO₂</small>}</div>
+      {!small && (
+        <svg className="g" viewBox="0 0 200 60" preserveAspectRatio="none" aria-hidden="true">
+          {!S.paused && d && <path className="ga" d={d + "L200 60L0 60Z"} />}
+          <path className="gl" d={S.paused || !d ? "M0 50L200 50" : d} />
+        </svg>
+      )}
+    </div>
+  );
+}
+
 export function Home({ S }: { S: PatientState }) {
   const { t } = useI18n();
   const { act, busy } = usePatient();
   const unusual = odd(S);
   return (
     <>
-      <StatusCircle tone={S.paused ? "grey" : unusual ? "orange" : "green"} icon={S.paused ? "⏸" : unusual ? "!" : "✓"}
-        label={S.paused ? t("pausedT") : unusual ? t("unusual") : t("idle")}
-        sub={S.paused ? t("pausedS") : unusual ? t("unusualS") : S.latest_reading ? t("idleS") : t("noReading")} />
+      <div className="v4-mid">
+        <HeartLive S={S} alert={unusual} />
+        <h1 className="q home-q">{S.paused ? t("pausedT") : unusual ? t("unusual") : t("idle")}</h1>
+        <p className="sub">{S.paused ? t("pausedS") : unusual ? t("unusualS") : S.latest_reading ? t("idleS") : t("noReading")}</p>
+      </div>
       {S.remeasure && <p className="notice info" role="status"><span aria-hidden="true">⌚ </span>{t("remeasure")}</p>}
-      <Vitals S={S} />
       <Reminders S={S} />
       <Warnings S={S} />
       <div className="foot">
