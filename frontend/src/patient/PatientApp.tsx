@@ -4,7 +4,8 @@ import { useI18n, type Key } from "../i18n";
 import { api } from "../lib/api";
 import { load } from "../lib/storage";
 import { useSession } from "../lib/session";
-import { LangSelect } from "../components/ui";
+import { LangSelect, timeAgo, useToast } from "../components/ui";
+import { DisplaySettings, NavShell, TestNotification, type Tab } from "../components/nav";
 import { PatientProvider, usePatient } from "./PatientContext";
 import { Approve, Asking, Emergency, Home, ResultScreen, Waiting } from "./Screens";
 import { Tutorial } from "./Tutorial";
@@ -12,6 +13,8 @@ import { WatchProvider, WatchScreen, useWatch } from "./WatchSim";
 
 const Onboarding = lazy(() => import("./Onboarding"));
 const CaregiversManager = lazy(() => import("./Caregivers").then((m) => ({ default: m.CaregiversManager })));
+const History = lazy(() => import("./History"));
+const Plan = lazy(() => import("./Plan"));
 const Account = lazy(() => import("../pages/Account"));
 
 export default function PatientApp() {
@@ -41,40 +44,43 @@ function PatientShell({ devTools }: { devTools: boolean }) {
 
   // emergencies override every screen and the navigation (full-screen red flow)
   if (view.kind === "cancel" || view.kind === "calling") return <Emergency a={view.a} />;
+  // during a check-in the questions take the whole screen: no navigation to wander off to
   const inCheckIn = view.kind === "asking" || view.kind === "approve" || view.kind === "waiting";
 
+  const tabs: Tab[] = [
+    { to: "/patient", label: t("tabHome"), icon: "🏠", end: true },
+    { to: "/patient/history", label: t("historyT"), icon: "📈" },
+    { to: "/patient/plan", label: t("tabPlan"), icon: "💊" },
+    { to: "/patient/caregivers", label: t("cgTitle"), icon: "👥", badge: S?.doctor_requests || undefined },
+    { to: "/patient/settings", label: t("settings"), icon: "⚙" },
+  ];
+  const header = (
+    <header className="top">
+      <div className="who">
+        <b>{S?.patient_name || session?.name}</b>
+        <span>{S?.paused ? t("pausedT") : t("mon")}{devTools && watch.mode ? ` · ⌚ ${t(`mode_${watch.mode}` as Key)}` : ""}</span>
+      </div>
+    </header>
+  );
+  const overlay = (replay || (tut && !load("maganty_tutorial_done") && onHome)) && onboarded && !onWelcome && view.kind === "idle"
+    ? <Tutorial onClose={() => { setTut(false); setReplay(false); }} /> : null;
+
   return (
-    <div className="app">
-      <header className="top">
-        <div className="who">
-          <b>{S?.patient_name || session?.name}</b>
-          <span>{S?.paused ? t("pausedT") : t("mon")}{devTools && watch.mode ? ` · ⌚ ${t(`mode_${watch.mode}` as Key)}` : ""}</span>
-        </div>
-        {!inCheckIn && onboarded && (
-          <nav className="actions" aria-label={t("settings")}>
-            <Link className="btn icon" to="/patient/caregivers" aria-label={t("cgTitle")} title={t("cgTitle")}>👥</Link>
-            {devTools && <Link className="btn icon" to="/patient/watch" aria-label={t("watchTitle")} title={t("watchTitle")}>⌚</Link>}
-            <Link className="btn icon" to="/patient/settings" aria-label={t("settings")} title={t("settings")}>⚙</Link>
-          </nav>
-        )}
-      </header>
-      <main className="main">
-        <Suspense fallback={<p className="status-sub" role="status">{t("loading")}</p>}>
+    <NavShell header={header} tabs={tabs} showNav={onboarded && !onWelcome && !inCheckIn} overlay={overlay}>
+      <Suspense fallback={<p className="status-sub" role="status">{t("loading")}</p>}>
         <Routes>
           <Route index element={<CheckInOrHome onboarded={onboarded} />} />
           <Route path="welcome" element={onboarded ? <Navigate to="/patient" replace /> : <CheckInFirst><Onboarding devTools={devTools} /></CheckInFirst>} />
-          <Route path="account" element={<Page><Account /></Page>} />
-          <Route path="caregivers" element={<Page><h1 className="status-title">{t("cgTitle")}</h1><CaregiversManager /></Page>} />
-          <Route path="watch" element={devTools ? <Page><WatchScreen /></Page> : <Navigate to="/patient" replace />} />
-          <Route path="settings" element={<Page><Settings onTutorial={() => setReplay(true)} /></Page>} />
+          <Route path="history" element={<Tabbed><History /></Tabbed>} />
+          <Route path="plan" element={<Tabbed><Plan /></Tabbed>} />
+          <Route path="caregivers" element={<Tabbed><h1 className="status-title">{t("cgTitle")}</h1><CaregiversManager /></Tabbed>} />
+          <Route path="settings" element={<Tabbed><Settings devTools={devTools} onTutorial={() => setReplay(true)} /></Tabbed>} />
+          <Route path="account" element={<Tabbed back="/patient/settings"><Account /></Tabbed>} />
+          <Route path="watch" element={devTools ? <Tabbed back="/patient/settings"><WatchScreen /></Tabbed> : <Navigate to="/patient" replace />} />
           <Route path="*" element={<Navigate to="/patient" replace />} />
         </Routes>
-        </Suspense>
-      </main>
-      {/* the saved flag is read on every render: onboarding's own tour sets it after this shell mounted */}
-      {(replay || (tut && !load("maganty_tutorial_done") && onHome)) && onboarded && !onWelcome && view.kind === "idle"
-        && <Tutorial onClose={() => { setTut(false); setReplay(false); }} />}
-    </div>
+      </Suspense>
+    </NavShell>
   );
 }
 
@@ -85,14 +91,14 @@ function CheckInFirst({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-/** A sub-page with a Back link. */
-function Page({ children }: { children: React.ReactNode }) {
+/** A tab page (or a sub-page with a Back link). A running check-in always wins over it. */
+function Tabbed({ children, back }: { children: React.ReactNode; back?: string }) {
   const { t, dir } = useI18n();
   const { view } = usePatient();
   if (view.kind === "asking" || view.kind === "approve" || view.kind === "waiting") return <Navigate to="/patient" replace />;
   return (
     <>
-      <Link className="btn ghost" to="/patient" style={{ justifySelf: "start" }}>{dir === "rtl" ? "→" : "←"} {t("back")}</Link>
+      {back && <Link className="btn ghost" to={back} style={{ justifySelf: "start" }}>{dir === "rtl" ? "→" : "←"} {t("back")}</Link>}
       {children}
     </>
   );
@@ -112,27 +118,69 @@ function CheckInOrHome({ onboarded }: { onboarded: boolean }) {
   }
 }
 
-function Settings({ onTutorial }: { onTutorial: () => void }) {
+function Settings({ devTools, onTutorial }: { devTools: boolean; onTutorial: () => void }) {
   const { t } = useI18n();
   const { prefs, setPrefs, setLanguage } = usePatient();
   const { logout } = useSession();
   return (
     <>
       <h1 className="status-title">{t("settings")}</h1>
-      <div className="card">
+      <Link className="btn block" to="/patient/account">👤 {t("accountLink")}</Link>
+      <section className="card" aria-labelledby="voice-h">
+        <h2 id="voice-h">{t("lang")}</h2>
         <div className="field"><label htmlFor="lang">{t("lang")}</label><LangSelect id="lang" onChange={(l) => setLanguage(l)} /></div>
         <label className="switch">{t("sound")}<input type="checkbox" checked={prefs.sound} onChange={(e) => setPrefs({ sound: e.target.checked })} /></label>
         <div className="field">
           <label htmlFor="vol">{t("volume")}</label>
           <input id="vol" type="range" min={0} max={1} step={0.1} value={prefs.volume} onChange={(e) => setPrefs({ volume: Number(e.target.value) })} />
         </div>
-      </div>
+      </section>
+      <DisplaySettings />
       <CallConsent />
+      <section className="card" aria-labelledby="watch-h">
+        <h2 id="watch-h">{t("watchSection")}</h2>
+        {devTools ? <Link className="btn block" to="/patient/watch">⌚ {t("watchTitle")}</Link> : <p className="hint">{t("ob8none")}</p>}
+      </section>
+      <TestNotification />
+      <Privacy />
       <button type="button" className="btn block" onClick={onTutorial}>{t("tutBtn")}</button>
-      <Link className="btn block" to="/patient/account">{t("accountLink")}</Link>
       <p className="notice">{t("prototype")}</p>
       <button type="button" className="btn block" onClick={() => logout()}>{t("signOut")}</button>
     </>
+  );
+}
+
+type AccessRow = { who: string; role: string; what: string; at: string };
+
+/** "Who saw my data" + export my data (+ delete, on the account page). */
+function Privacy() {
+  const { t, lang } = useI18n();
+  const toast = useToast();
+  const [rows, setRows] = useState<AccessRow[] | null>(null);
+  useEffect(() => { api<AccessRow[]>("/me/access-log").then(setRows).catch(() => setRows([])); }, []);
+  const download = async () => {
+    try {
+      const data = await api("/me/export");
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+      const a = document.createElement("a");
+      a.href = url; a.download = "maganty-my-data.json"; a.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch { toast(t("errGeneric"), "error"); }
+  };
+  return (
+    <section className="card" aria-labelledby="priv-h">
+      <h2 id="priv-h">{t("privacyT")}</h2>
+      <h3 className="lbl">{t("whoSaw")}</h3>
+      {rows && !rows.length && <p className="hint">{t("whoSawNone")}</p>}
+      <ul className="list compact">
+        {(rows ?? []).slice(0, 10).map((r, i) => (
+          <li key={i}><b>{r.who}</b> {t(`what_${r.what}` as Key)} <small className="hint">· {timeAgo(r.at, lang)}</small></li>
+        ))}
+      </ul>
+      <button type="button" className="btn" onClick={download}>⬇ {t("exportBtn")}</button>
+      <p className="hint">{t("exportS")}</p>
+      <Link className="link" to="/patient/account">{t("deleteTitle")}</Link>
+    </section>
   );
 }
 

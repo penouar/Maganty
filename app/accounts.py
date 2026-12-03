@@ -8,7 +8,7 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .models import (
-    Action, Alert, Approval, CaregiverLink, CaregiverReply, DoctorLink, MedicalPlan, ModelCall, MonitoringPause, Notification,
+    AccessLog, Action, Alert, AlertFeedback, Approval, CaregiverLink, CaregiverReply, DoctorLink, MedicalPlan, ModelCall, MonitoringPause, Notification,
     PasswordReset, PatientSetting, QuestionAnswer, Reading, RefreshToken, Role, User,
 )
 from .security import real_now
@@ -28,6 +28,8 @@ async def erase_user(session: AsyncSession, user: User) -> None:
         await session.execute(delete(Approval).where(Approval.action_id.in_(action_ids)))
         await session.execute(delete(Action).where(Action.action_id.in_(action_ids)))
         await session.execute(delete(QuestionAnswer).where(QuestionAnswer.alert_id.in_(alert_ids)))
+        await session.execute(delete(AlertFeedback).where(AlertFeedback.alert_id.in_(alert_ids)))
+        await session.execute(delete(AccessLog).where(AccessLog.patient_id == uid))
         await session.execute(delete(Alert).where(Alert.user_id == uid))
         for model, col in ((Reading, Reading.user_id), (MedicalPlan, MedicalPlan.user_id),
                            (MonitoringPause, MonitoringPause.patient_id), (PatientSetting, PatientSetting.patient_id)):

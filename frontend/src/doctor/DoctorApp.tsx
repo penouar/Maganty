@@ -1,5 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, Navigate, Route, Routes, useParams } from "react-router-dom";
+import { load, save } from "../lib/storage";
+import { DisplaySettings, NavShell, TestNotification, type Tab } from "../components/nav";
 import { useI18n, type Key } from "../i18n";
 import { api, ApiError } from "../lib/api";
 import { useSession } from "../lib/session";
@@ -17,34 +19,76 @@ type Detail = { patient: { user_id: number; name: string; phone: string }; plan:
  *  Doctors never receive live alerts (those go to the patient's caregivers). */
 export default function DoctorApp() {
   const { t, dir } = useI18n();
-  const { session } = useSession();
-  const back = (to: string) => <Link className="btn ghost" to={to} style={{ justifySelf: "start" }}>{dir === "rtl" ? "→" : "←"} {t("back")}</Link>;
+  const { session, logout } = useSession();
+  const tabs: Tab[] = [
+    { to: "/doctor", label: t("patientsT"), icon: "👥", end: true },
+    { to: "/doctor/plan", label: t("tabPlan"), icon: "💊" },
+    { to: "/doctor/history", label: t("historyT"), icon: "📈" },
+    { to: "/doctor/settings", label: t("settings"), icon: "⚙" },
+  ];
+  const header = (
+    <header className="top">
+      <div className="who"><b>{session?.name}</b><span>{t("role_doctor")}</span></div>
+      <LangSelect />
+    </header>
+  );
   return (
-    <div className="app">
-      <header className="top">
-        <div className="who"><b>{session?.name}</b><span>{t("role_doctor")}</span></div>
-        <nav className="actions" aria-label={t("settings")}>
-          <Link className="btn icon" to="/doctor/account" aria-label={t("account")} title={t("account")}>⚙</Link>
-          <LangSelect />
-        </nav>
-      </header>
-      <main className="main">
-        <Suspense fallback={<p className="status-sub" role="status">{t("loading")}</p>}>
-          <Routes>
-            <Route index element={<Patients />} />
-            <Route path="patients/:id" element={<>{back("/doctor")}<PatientDetail /></>} />
-            <Route path="account" element={<>{back("/doctor")}<Account /></>} />
-            <Route path="*" element={<Navigate to="/doctor" replace />} />
-          </Routes>
-        </Suspense>
-      </main>
-    </div>
+    <NavShell header={header} tabs={tabs}>
+      <Suspense fallback={<p className="status-sub" role="status">{t("loading")}</p>}>
+        <Routes>
+          <Route index element={<Patients />} />
+          <Route path="plan" element={<Selected>{(id) => <PlanEditor id={id} />}</Selected>} />
+          <Route path="history" element={<Selected>{(id) => <DocHistory id={id} />}</Selected>} />
+          <Route path="patients/:id" element={<OpenPatient />} />
+          <Route path="settings" element={<>
+            <h1 className="status-title">{t("settings")}</h1>
+            <Link className="btn block" to="/doctor/account">👤 {t("accountLink")}</Link>
+            <DisplaySettings /><TestNotification />
+            <p className="notice">{t("prototype")}</p>
+            <button type="button" className="btn block" onClick={() => logout()}>{t("signOut")}</button>
+          </>} />
+          <Route path="account" element={<><Link className="btn ghost" to="/doctor/settings" style={{ justifySelf: "start" }}>{dir === "rtl" ? "→" : "←"} {t("back")}</Link><Account /></>} />
+          <Route path="*" element={<Navigate to="/doctor" replace />} />
+        </Routes>
+      </Suspense>
+    </NavShell>
+  );
+}
+
+const SEL = "maganty_d_patient";
+
+/** /doctor/patients/:id - remember the patient and open their plan. */
+function OpenPatient() {
+  const { id } = useParams();
+  save(SEL, id ?? null);
+  return <Navigate to="/doctor/plan" replace />;
+}
+
+/** Patient picker shared by the Plan and History tabs (approved patients only). */
+function Selected({ children }: { children: (id: number) => React.ReactNode }) {
+  const { t } = useI18n();
+  const [list, setList] = useState<DocPatient[] | null>(null);
+  const [sel, setSel] = useState<number | null>(() => Number(load(SEL)) || null);
+  useEffect(() => { api<DocPatient[]>("/doctor/patients").then((l) => setList(l.filter((p) => p.status === "accepted"))).catch(() => setList([])); }, []);
+  if (!list) return <p className="status-sub" role="status">{t("loading")}</p>;
+  if (!list.length) return <p className="notice info">{t("doctorEmpty")}</p>;
+  const cur = list.find((p) => p.patient.user_id === sel) ?? list[0];
+  return (
+    <>
+      <div className="field">
+        <label htmlFor="doc-pick">{t("pickPatient")}</label>
+        <select id="doc-pick" className="input" value={cur.patient.user_id}
+          onChange={(e) => { setSel(Number(e.target.value)); save(SEL, e.target.value); }}>
+          {list.map((p) => <option key={p.patient.user_id} value={p.patient.user_id}>{p.patient.name}</option>)}
+        </select>
+      </div>
+      {children(cur.patient.user_id)}
+    </>
   );
 }
 
 function Patients() {
   const { t } = useI18n();
-  const { logout } = useSession();
   const toast = useToast();
   const [list, setList] = useState<DocPatient[] | null>(null);
   const [contact, setContact] = useState("");
@@ -76,23 +120,22 @@ function Patients() {
         <Field id="req-contact" label={t("reqContact")} dir="ltr" value={contact} onChange={setContact} error={err} />
         <button type="submit" className="btn primary">{t("reqBtn")}</button>
       </form>
-      <button type="button" className="btn ghost" onClick={() => logout()}>{t("signOut")}</button>
     </>
   );
 }
 
-function PatientDetail() {
-  const { t, lang } = useI18n();
-  const { id } = useParams();
+function useDetail(id: number) {
   const [d, setD] = useState<Detail | null>(null);
-  const [missing, setMissing] = useState(false);
+  const reload = useCallback(async () => { try { setD(await api<Detail>(`/doctor/patients/${id}`)); } catch { setD(null); } }, [id]);
+  useEffect(() => { reload(); }, [reload]);
+  return [d, reload] as const;
+}
+
+function PlanEditor({ id }: { id: number }) {
+  const { t } = useI18n();
+  const [d, reload] = useDetail(id);
   const [type, setType] = useState<PlanItem["item_type"]>("medicine");
   const [text, setText] = useState("");
-  const reload = useCallback(async () => {
-    try { setD(await api<Detail>(`/doctor/patients/${id}`)); } catch (x) { if (x instanceof ApiError && x.status === 404) setMissing(true); }
-  }, [id]);
-  useEffect(() => { reload(); }, [reload]);
-  if (missing) return <Navigate to="/doctor" replace />;
   if (!d) return <p className="status-sub" role="status">{t("loading")}</p>;
   const add = async (e: FormEvent) => {
     e.preventDefault();
@@ -102,10 +145,10 @@ function PatientDetail() {
   const remove = async (planId: number) => { try { await api(`/doctor/patients/${id}/plan/${planId}`, { method: "DELETE" }); reload(); } catch { /* banner */ } };
   return (
     <>
-      <h1 className="status-title">{d.patient.name}</h1>
+      <h1 className="status-title">{t("planT")} · {d.patient.name}</h1>
       <p className="hint" dir="ltr">{d.patient.phone}</p>
       <section className="card" aria-labelledby="plan-h">
-        <h2 id="plan-h">{t("planT")}</h2>
+        <h2 id="plan-h" className="sr-only">{t("planT")}</h2>
         <ul className="list">
           {d.plan.map((p) => (
             <li key={p.plan_id} className="item row-between">
@@ -125,20 +168,30 @@ function PatientDetail() {
           <button type="submit" className="btn primary">{t("addItem")}</button>
         </form>
       </section>
-      <section className="card" aria-labelledby="hist-h">
-        <h2 id="hist-h">{t("historyT")}</h2>
-        {!d.history.length && <p className="hint">{t("noHistory")}</p>}
-        <ul className="list">
-          {d.history.map((h) => (
-            <li key={h.alert_id} className="item hist">
-              <b>{h.outcome ? t(`out_${h.outcome}` as Key) : "—"}</b>
-              <span dir="ltr">{h.readings.heart_rate} bpm · {h.readings.oxygen}%</span>
-              <span>{h.reasons.map((r) => t(`r_${r}` as Key)).join(", ")}</span>
-              <small>{timeAgo(h.time, lang)}</small>
-            </li>
-          ))}
-        </ul>
-      </section>
+    </>
+  );
+}
+
+function DocHistory({ id }: { id: number }) {
+  const { t, lang } = useI18n();
+  const [h, setH] = useState<HistoryItem[] | null>(null);
+  useEffect(() => { setH(null); api<HistoryItem[]>(`/doctor/patients/${id}/history`).then(setH).catch(() => setH([])); }, [id]);
+  return (
+    <>
+      <h1 className="status-title">{t("historyT")}</h1>
+      <p className="hint">{t("docNoLive")}</p>
+      {h && !h.length && <p className="hint">{t("noHistory")}</p>}
+      <ul className="list">
+        {(h ?? []).map((x) => (
+          <li key={x.alert_id} className="item hist">
+            <b>{x.outcome ? t(`out_${x.outcome}` as Key) : "—"}</b>
+            <span dir="ltr">{x.readings.heart_rate} bpm · {x.readings.oxygen}%</span>
+            <span>{x.reasons.map((r) => t(`r_${r}` as Key)).join(", ")}</span>
+            {x.answers.length > 0 && <span className="hint">{x.answers.map((a) => `${a.question} — ${a.answer}`).join(" · ")}</span>}
+            <small>{timeAgo(x.time, lang)}</small>
+          </li>
+        ))}
+      </ul>
     </>
   );
 }

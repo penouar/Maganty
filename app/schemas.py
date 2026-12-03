@@ -102,8 +102,14 @@ class DeleteAccountIn(BaseModel):
     password: str = Field(max_length=200)
 
 
+HHMM = r"^([01][0-9]|2[0-3]):[0-5][0-9]$"
+
+
 class ProfileIn(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=120)
+    # caregiver quiet hours (NON-emergency pop-ups only); "" clears them
+    quiet_start: str | None = Field(default=None, pattern=HHMM + "|^$")
+    quiet_end: str | None = Field(default=None, pattern=HHMM + "|^$")
     phone: str | None = Field(default=None, pattern=PHONE_PATTERN)
     language: str | None = Field(default=None, pattern=LANG_PATTERN)
 
@@ -186,6 +192,11 @@ class SpeakingIn(BaseModel):
 
 class ApproveIn(BaseModel):
     approve: bool
+
+
+class FeedbackIn(BaseModel):
+    verdict: Literal["wrong", "right"]
+    comment: str | None = Field(default=None, max_length=500)
 
 
 class MonitoringIn(BaseModel):

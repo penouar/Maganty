@@ -32,6 +32,16 @@ async def presence(body: PresenceIn, user: User = Depends(current_user), session
     return {"notifications": user.notif_permission}
 
 
+@router.post("/test", status_code=201)
+async def test_notification(user: User = Depends(current_user), session: AsyncSession = Depends(get_session)):
+    """Send myself a test notification: proves the whole chain (inbox + live push + this device) works."""
+    n = await notify._create(session, user.user_id, kind="test", title="Maganty test notification",
+                             body="If you can read this, notifications reach this device.", priority="normal",
+                             alert=None, action=None, data={"category": "test"})
+    await session.commit()
+    return notify.view(n)
+
+
 @router.get("")
 async def inbox(limit: int = 50, user: User = Depends(current_user), session: AsyncSession = Depends(get_session)):
     """The user's notifications, newest first, and how many are unread (not opened yet). Survives reloads."""

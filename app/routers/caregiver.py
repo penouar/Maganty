@@ -49,6 +49,8 @@ async def patient_history(patient_id: int, cg: User = Depends(current_caregiver)
         raise HTTPException(404, "Patient not found")
     if not link.share_history:
         raise HTTPException(403, "This patient does not share their history with you")
+    links.log_access(session, patient_id, cg.user_id, "history")
+    await session.commit()
     return await views.closed_history(session, patient_id)
 
 
@@ -123,6 +125,8 @@ async def alert_details(alert_id: int, cg: User = Depends(current_caregiver), se
         await notify.mark(session, cg.user_id, alert_id, seen=True)
         await session.commit()
     alert = await orch.load_alert(session, alert_id)
+    links.log_access(session, alert.user_id, cg.user_id, "alert_details", alert_id)
+    await session.commit()
     return await views.caregiver_alert_view(session, alert, cg.user_id)
 
 

@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import clock, realtime
-from .models import CaregiverLink, DoctorLink, LinkStatus, User
+from .models import AccessLog, CaregiverLink, DoctorLink, LinkStatus, User
 from .security import real_now
 
 ACCEPTED = LinkStatus.accepted.value
@@ -81,6 +81,11 @@ def reachability(u: User) -> dict:
     recent = bool(seen and real_now() - seen < timedelta(hours=RECENT_HOURS))
     return {"live": live, "last_seen": seen.isoformat() if seen else None, "notifications": u.notif_permission,
             "reachable": (live or recent) and u.notif_permission != "denied"}
+
+
+def log_access(session: AsyncSession, patient_id: int, viewer_id: int, what: str, alert_id: int | None = None) -> None:
+    """'Who saw my data': record that a caregiver / doctor looked at this patient's data (committed with the request)."""
+    session.add(AccessLog(patient_id=patient_id, viewer_id=viewer_id, what=what, alert_id=alert_id, created_at=real_now()))
 
 
 async def touch(session: AsyncSession, u: User) -> None:

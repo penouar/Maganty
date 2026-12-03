@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import clock
 from .models import (
-    Action, Alert, Approval, CaregiverLink, CaregiverReply, DoctorLink, ItemType, MedicalPlan, ModelCall, MonitoringPause, Notification,
+    AccessLog, Action, Alert, AlertFeedback, Approval, CaregiverLink, CaregiverReply, DoctorLink, ItemType, MedicalPlan, ModelCall, MonitoringPause, Notification,
     PatientSetting, QuestionAnswer, Reading, Role, User,
 )
 from .providers import SimulatedProvider
@@ -103,7 +103,8 @@ def _setup_youssef(session: AsyncSession, u: dict[str, User]) -> None:
 async def reset_demo(session: AsyncSession) -> None:
     """Fresh demo: delete every alert, reading and message; restore the demo patients' setup.
     Accounts (patients, caregivers, doctors) are kept."""
-    for model in (ModelCall, Notification, CaregiverReply, Approval, Action, QuestionAnswer, Alert, Reading, MonitoringPause):
+    for model in (ModelCall, Notification, CaregiverReply, Approval, Action, QuestionAnswer, AlertFeedback, AccessLog, Alert, Reading,
+                  MonitoringPause):
         await session.execute(delete(model))
     clock.reset()
     SimulatedProvider.reset()

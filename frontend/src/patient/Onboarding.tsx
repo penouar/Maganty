@@ -165,7 +165,7 @@ function CaregiversStep({ setReady }: { setReady: (v: boolean) => void }) {
   );
 }
 
-function PlanStep() {
+export function PlanStep() {
   const { t } = useI18n();
   const [items, setItems] = useState<PlanItem[]>([]);
   const [type, setType] = useState<PlanItem["item_type"]>("medicine");

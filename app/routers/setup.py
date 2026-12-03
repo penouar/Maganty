@@ -6,9 +6,9 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db import get_session
-from ..models import CaregiverLink, DoctorLink, MedicalPlan, MonitoringPause, PatientSetting, Role, User
+from ..models import AccessLog, Alert, CaregiverLink, DoctorLink, MedicalPlan, MonitoringPause, PatientSetting, Reading, Role, User
 from ..schemas import CodeInviteIn, InviteIn, LinkUpdateIn, MonitoringIn, OrderIn, PlanItemIn, SettingsIn
-from .. import links, notify
+from .. import clock, links, notify
 from ..agent import orchestrator as orch
 from ..config import get_settings as get_app_settings
 from ..security import current_patient, limiter, real_now
@@ -284,3 +284,41 @@ async def set_monitoring(body: MonitoringIn, u: User = Depends(current_patient),
         await session.delete(row)
     await session.commit()
     return {"paused": body.paused}
+
+
+# ------------------------------------------------------------------ privacy (phase D): who saw my data, export
+@router.get("/access-log")
+async def access_log(u: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
+    """Who looked at my data (caregivers opening an alert or my history, doctors opening my record), newest first."""
+    rows = (await session.execute(select(AccessLog, User).join(User, User.user_id == AccessLog.viewer_id)
+                                  .where(AccessLog.patient_id == u.user_id).order_by(AccessLog.log_id.desc()).limit(100))).all()
+    return [{"who": v.name, "role": v.role.value, "what": a.what, "alert_id": a.alert_id,
+             "at": clock.aware(a.created_at).isoformat()} for a, v in rows]
+
+
+@router.get("/export")
+async def export(u: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
+    """Everything stored about me, as JSON (GDPR-style data export). Audio is never stored, so there is none."""
+    iso = lambda d: clock.aware(d).isoformat() if d else None
+    st = await session.get(PatientSetting, u.user_id)
+    readings = (await session.execute(select(Reading).where(Reading.user_id == u.user_id).order_by(Reading.time))).scalars().all()
+    alerts = (await session.execute(orch._alert_query().where(Alert.user_id == u.user_id).order_by(Alert.alert_id))).scalars().all()
+    plan = (await session.execute(select(MedicalPlan).where(MedicalPlan.user_id == u.user_id))).scalars().all()
+    return {
+        "exported_at": real_now().isoformat(),
+        "account": {"name": u.name, "email": u.email, "phone": u.phone, "language": u.language, "created_at": iso(u.created_at)},
+        "settings": _settings_out(st) if st else None,
+        "caregivers": await list_caregivers(u, session),
+        "doctors": await list_doctors(u, session),
+        "medical_plan": [{"type": p.item_type.value, "item": p.item} for p in plan],
+        "readings": [{"time": iso(r.time), "heart_rate": r.heart_rate, "oxygen": r.oxygen, "latitude": r.latitude,
+                      "longitude": r.longitude} for r in readings],
+        "alerts": [{"alert_id": a.alert_id, "time": iso(a.time), "trigger": a.trigger_source,
+                    "outcome": a.outcome.value if a.outcome else None, "reason": a.reason,
+                    "questions": [{"question": q.question, "answer": q.answer, "source": q.answer_source,
+                                   "transcript": q.transcript} for q in a.questions],
+                    "actions": [{"tool": x.tool.value, "status": x.status.value,
+                                 "approval": x.approval.decision.value if x.approval else None} for x in a.actions]}
+                   for a in alerts],
+        "access_log": await access_log(u, session),
+    }

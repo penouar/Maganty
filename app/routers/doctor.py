@@ -56,6 +56,8 @@ async def my_patients(d: User = Depends(current_doctor), session: AsyncSession =
 async def patient_detail(patient_id: int, d: User = Depends(current_doctor), session: AsyncSession = Depends(get_session)):
     p = await _patient(session, d, patient_id)
     plan = (await session.execute(select(MedicalPlan).where(MedicalPlan.user_id == p.user_id))).scalars().all()
+    links.log_access(session, p.user_id, d.user_id, "record")
+    await session.commit()
     return {"patient": {"user_id": p.user_id, "name": p.name, "phone": p.phone},
             "plan": [{"plan_id": x.plan_id, "item_type": x.item_type.value, "item": x.item} for x in plan],
             "history": await views.closed_history(session, p.user_id)}
@@ -67,6 +69,7 @@ async def add_plan_item(patient_id: int, body: PlanItemIn, d: User = Depends(cur
     p = await _patient(session, d, patient_id)
     item = MedicalPlan(user_id=p.user_id, item_type=body.item_type, item=body.item)
     session.add(item)
+    links.log_access(session, p.user_id, d.user_id, "plan_change")
     await session.commit()
     return {"plan_id": item.plan_id, "item_type": item.item_type.value, "item": item.item}
 
@@ -76,10 +79,13 @@ async def delete_plan_item(patient_id: int, plan_id: int, d: User = Depends(curr
                            session: AsyncSession = Depends(get_session)):
     p = await _patient(session, d, patient_id)
     await session.execute(delete(MedicalPlan).where(MedicalPlan.plan_id == plan_id, MedicalPlan.user_id == p.user_id))
+    links.log_access(session, p.user_id, d.user_id, "plan_change")
     await session.commit()
 
 
 @router.get("/patients/{patient_id}/history")
 async def history(patient_id: int, d: User = Depends(current_doctor), session: AsyncSession = Depends(get_session)):
     p = await _patient(session, d, patient_id)
+    links.log_access(session, p.user_id, d.user_id, "history")
+    await session.commit()
     return await views.closed_history(session, p.user_id)

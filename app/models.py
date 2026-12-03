@@ -118,6 +118,9 @@ class User(Base):
     # ADDED (phase C): reachability shown to the patient ("opened the app recently", "notifications off")
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     notif_permission: Mapped[str | None] = mapped_column(String(10))  # granted | denied | default (browser)
+    # ADDED (phase D): caregiver quiet hours "HH:MM" - silence NON-emergency pop-ups only (emergencies always ring)
+    quiet_start: Mapped[str | None] = mapped_column(String(5))
+    quiet_end: Mapped[str | None] = mapped_column(String(5))
 
     setting: Mapped["PatientSetting | None"] = relationship(back_populates="patient", uselist=False)
 
@@ -372,3 +375,27 @@ class PasswordReset(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AlertFeedback(Base):
+    """ADDED (phase D): the patient says "this was wrong" (or right) about a finished alert - for review, never
+    used to change a decision automatically."""
+    __tablename__ = "alert_feedback"
+    feedback_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    alert_id: Mapped[int] = mapped_column(ForeignKey("alerts.alert_id"), index=True, unique=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"))
+    verdict: Mapped[str] = mapped_column(String(10))  # wrong | right
+    comment: Mapped[str | None] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AccessLog(Base):
+    """ADDED (phase D/F): who looked at a patient's data ("who saw my data"). Written when a caregiver opens an alert
+    or the history, and when a doctor opens the record, the history or changes the plan."""
+    __tablename__ = "access_log"
+    log_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    patient_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"), index=True)
+    viewer_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"))
+    what: Mapped[str] = mapped_column(String(40))  # alert_details | history | record | plan_change
+    alert_id: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

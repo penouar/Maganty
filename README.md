@@ -146,6 +146,23 @@ Sign in as Aalia in one browser and Samira in another; open `/dev` in Aalia's br
 * **Migration 0006**: links that existed before become accepted (so a running deployment keeps alerting), except
   links to caregivers who never registered, which become pending.
 
+## Navigation per role (phase D)
+Phones: a bottom tab bar. Tablets and desktops (768 px and wider): side navigation. Every screen is one tap from a
+tab (two at most, e.g. Settings → Account), the active tab is highlighted (`aria-current`), and right-to-left
+languages mirror the order.
+* **Patient**: Home · History (7-day heart-rate trend with a table view, every alert with "why did the app decide
+  this?", and "this was right / wrong" feedback - kept for review, it never changes a decision) · Health plan ·
+  Caregivers · Settings (account, language, voice and volume, text size, high contrast, emergency-call consent,
+  watch, test notification, "who saw my data", download my data, delete account, tour).
+* **Caregiver**: Alerts (unread badge, live pop-up, details at `/caregiver/alerts/<id>`) · Patients · Invitations ·
+  Settings (account, **quiet hours** that silence only NON-emergency pop-ups - emergencies always ring - display,
+  test notification).
+* **Doctor**: Patients · Health plan (editor) · History (finished alerts only) · Settings.
+* A running check-in hides the navigation (the patient answers first); an emergency takes the whole screen in red.
+* **Who saw my data**: every time a caregiver opens an alert or the patient's history, or a doctor opens the record,
+  the history or changes the plan, a row is added to `access_log`; the patient sees the list in Settings.
+  **Download my data** (`GET /api/me/export`) returns everything stored about the patient as JSON.
+
 ## Notifications (phase 1: in-app, no SMS)
 Caregiver alerts, emergency alerts and "the emergency call failed" are **in-app notifications** (`app/notify.py`),
 stored per user in `notifications` and pushed live over **Server-Sent Events** (`GET /api/notifications/stream?ticket=`),

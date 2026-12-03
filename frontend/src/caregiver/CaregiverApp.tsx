@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Link, Navigate, Route, Routes, useMatch, useNavigate } from "react-router-dom";
 import { useI18n, type Key } from "../i18n";
 import { api } from "../lib/api";
 import { useCountdown, usePoll } from "../lib/hooks";
@@ -7,6 +8,8 @@ import { useSession } from "../lib/session";
 import { LangSelect, StatusCircle, timeAgo, useToast } from "../components/ui";
 import type { CaregiverAlert, CaregiverPatient, HistoryItem, Invitation, Notification } from "../lib/types";
 import { relLabel } from "../patient/Caregivers";
+import { DisplaySettings, NavShell, TestNotification, type Tab } from "../components/nav";
+import { inQuietHours } from "../lib/display";
 
 const Account = lazy(() => import("../pages/Account"));
 
@@ -56,20 +59,20 @@ const beep = (() => {
 // ------------------------------------------------------------------ the app
 export default function CaregiverApp() {
   const { t, lang } = useI18n();
-  const { session, logout } = useSession();
+  const { session } = useSession();
+  const nav = useNavigate();
+  const m = useMatch("/caregiver/alerts/:id");
+  const openId = m ? Number(m.params.id) : null;  // the open alert lives in the URL (deep link / reload safe)
   const [notes, setNotes] = useState<Notification[]>([]);
   const [unread, setUnread] = useState(0);
   const [patients, setPatients] = useState<CaregiverPatient[] | null>(null);
-  const [openId, setOpenIdState] = useState<number | null>(() => loadJSON<number | null>("maganty_c_open", null));
   const [detail, setDetail] = useState<CaregiverAlert | null>(null);
-  const [view, setView] = useState<"home" | "list" | "account" | "invites">("home");
   const [invites, setInvites] = useState<Invitation[]>([]);
   const [live, setLive] = useState<boolean | null>(null);
   const [laterIds, setLaterIds] = useState<Set<number>>(() => new Set(loadJSON<number[]>("maganty_later", [])));
+  const [quiet, setQuiet] = useState<{ start: string | null; end: string | null }>({ start: null, end: null });
   const [busy, setBusy] = useState(false);
   const acked = useRef(new Set<number>());
-
-  const setOpenId = (id: number | null) => { setOpenIdState(id); save("maganty_c_open", id == null ? null : JSON.stringify(id)); };
 
   const ack = useCallback(async (n: Notification) => {  // the only proof of delivery: this app received it
     if (n.delivered_at || acked.current.has(n.notification_id)) return;
@@ -86,15 +89,19 @@ export default function CaregiverApp() {
     setPatients(ps); setNotes(inbox.items); setUnread(inbox.unread); setInvites(inv);
     inbox.items.forEach(ack);
     if (openId != null) {
-      try { setDetail(await api<CaregiverAlert>(`/caregiver/alerts/${openId}`)); } catch { setOpenId(null); setDetail(null); }
+      try { setDetail(await api<CaregiverAlert>(`/caregiver/alerts/${openId}`)); }
+      catch { setDetail(null); nav("/caregiver", { replace: true }); }  // e.g. the patient removed me
     } else setDetail(null);
-  }, [ack, openId]);
+  }, [ack, openId, nav]);
   usePoll(poll, 1500, [openId]);
 
-  // tell the server whether this browser allows notifications (the patient sees "notifications are off")
+  // tell the server whether this browser allows notifications (the patient sees "notifications are off"),
+  // and read my quiet hours
   useEffect(() => {
     const perm = "Notification" in window ? Notification.permission : "unsupported";
     api("/notifications/presence", { method: "POST", body: { notifications: perm } }).catch(() => {});
+    api<{ quiet_start: string | null; quiet_end: string | null }>("/auth/me")
+      .then((me) => setQuiet({ start: me.quiet_start, end: me.quiet_end })).catch(() => {});
   }, []);
 
   // live stream (SSE) with a short-lived ticket; polling above is the fallback
@@ -122,8 +129,11 @@ export default function CaregiverApp() {
     return () => { stopped = true; es?.close(); window.clearTimeout(retry); };
   }, [ack]);
 
-  // pop-up: the newest unseen alert notification; emergencies cannot be put off ("Later" only for normal ones)
-  const popup = notes.find((n) => !n.seen_at && n.alert_id && n.alert_id !== openId && (n.priority === "emergency" || !laterIds.has(n.notification_id))) || null;
+  // pop-up: the newest unseen alert notification. Emergencies ALWAYS pop up and ring (no "Later", no quiet hours);
+  // normal ones can be put off, and are silent during quiet hours (still in the Alerts list, with the badge).
+  const hush = inQuietHours(quiet.start, quiet.end);
+  const popup = notes.find((n) => !n.seen_at && n.alert_id && n.alert_id !== openId
+    && (n.priority === "emergency" || (!laterIds.has(n.notification_id) && !hush))) || null;
   const ringing = useRef<number | null>(null);
   useEffect(() => {
     window.clearInterval(ringing.current ?? undefined);
@@ -134,11 +144,11 @@ export default function CaregiverApp() {
     return () => window.clearInterval(ringing.current ?? undefined);
   }, [popup?.notification_id]);  // eslint-disable-line react-hooks/exhaustive-deps
 
-  const open = (alertId: number | null) => { if (!alertId) return; setOpenId(alertId); setView("home"); };
+  const open = (alertId: number | null) => { if (alertId) nav(`/caregiver/alerts/${alertId}`); };
   const openNote = (n: Notification) => {
     if (n.alert_id) return open(n.alert_id);
     api(`/notifications/${n.notification_id}/seen`, { method: "POST" }).catch(() => {});
-    if (n.kind === "invitation") setView("invites");
+    if (n.kind === "invitation") nav("/caregiver/invitations");
   };
   const later = (n: Notification) => { const s = new Set(laterIds); s.add(n.notification_id); setLaterIds(s); save("maganty_later", JSON.stringify([...s].slice(-100))); };
   const confirm = async () => {
@@ -147,40 +157,74 @@ export default function CaregiverApp() {
     try { setDetail(await api<CaregiverAlert>(`/caregiver/alerts/${detail.alert_id}/confirm`, { method: "POST" })); } finally { setBusy(false); }
   };
 
+  const tabs: Tab[] = [
+    { to: "/caregiver", label: t("alertsT"), icon: "🔔", badge: unread || undefined, end: true },
+    { to: "/caregiver/patients", label: t("patientsT"), icon: "👥" },
+    { to: "/caregiver/invitations", label: t("invitesT"), icon: "📨", badge: invites.length || undefined },
+    { to: "/caregiver/settings", label: t("settings"), icon: "⚙" },
+  ];
+  const header = (
+    <header className="top">
+      <div className="who"><b>{session?.name}</b>
+        <span className={`live ${live ? "on" : ""}`}>{live == null ? "" : live ? `● ${t("live")}` : `● ${t("reconnecting")}`}</span></div>
+      <LangSelect />
+    </header>
+  );
   return (
-    <div className="app">
-      <header className="top">
-        <div className="who"><b>{session?.name}</b>
-          <span className={`live ${live ? "on" : ""}`}>{live == null ? "" : live ? `● ${t("live")}` : `● ${t("reconnecting")}`}</span></div>
-        <div className="actions">
-          <button type="button" className="btn icon bell" aria-label={`${t("notesT")}${unread ? ` (${unread})` : ""}`} aria-expanded={view === "list"}
-            onClick={() => setView(view === "list" ? "home" : "list")}>🔔{unread ? <span className="n">{unread}</span> : null}</button>
-          <button type="button" className="btn icon bell" aria-label={`${t("invitesT")}${invites.length ? ` (${invites.length})` : ""}`} aria-expanded={view === "invites"}
-            onClick={() => setView(view === "invites" ? "home" : "invites")}>📨{invites.length ? <span className="n">{invites.length}</span> : null}</button>
-          <button type="button" className="btn icon" aria-label={t("account")} title={t("account")} aria-expanded={view === "account"}
-            onClick={() => setView(view === "account" ? "home" : "account")}>⚙</button>
-          <LangSelect />
+    <NavShell header={header} tabs={tabs}
+      overlay={popup && <PopUp n={popup} t={t} onOpen={() => open(popup.alert_id)} onLater={() => later(popup)} />}>
+      <Suspense fallback={<p className="status-sub" role="status">{t("loading")}</p>}>
+        <Routes>
+          <Route index element={<NoteList notes={notes} t={t} lang={lang} onOpen={openNote} />} />
+          <Route path="alerts/:id" element={detail ? <AlertDetail d={detail} busy={busy} onConfirm={confirm} onClose={() => nav("/caregiver")} />
+            : <p className="status-sub" role="status">{t("loading")}</p>} />
+          <Route path="patients" element={<PatientsHome patients={patients} invites={invites.length} onInvites={() => nav("/caregiver/invitations")} onChanged={poll} />} />
+          <Route path="invitations" element={<Invites invites={invites} onDone={poll} />} />
+          <Route path="settings" element={<CaregiverSettings quiet={quiet} onQuiet={setQuiet} />} />
+          <Route path="account" element={<><BackLink to="/caregiver/settings" /><Account /></>} />
+          <Route path="*" element={<Navigate to="/caregiver" replace />} />
+        </Routes>
+      </Suspense>
+    </NavShell>
+  );
+}
+
+function BackLink({ to }: { to: string }) {
+  const { t, dir } = useI18n();
+  return <Link className="btn ghost" to={to} style={{ justifySelf: "start" }}>{dir === "rtl" ? "→" : "←"} {t("back")}</Link>;
+}
+
+function CaregiverSettings({ quiet, onQuiet }: { quiet: { start: string | null; end: string | null }; onQuiet: (q: { start: string | null; end: string | null }) => void }) {
+  const { t } = useI18n();
+  const toast = useToast();
+  const { logout } = useSession();
+  const [start, setStart] = useState(quiet.start ?? "");
+  const [end, setEnd] = useState(quiet.end ?? "");
+  useEffect(() => { setStart(quiet.start ?? ""); setEnd(quiet.end ?? ""); }, [quiet.start, quiet.end]);
+  const save_ = async () => {
+    try {
+      const me = await api<{ quiet_start: string | null; quiet_end: string | null }>("/auth/me", { method: "PUT", body: { quiet_start: start, quiet_end: end } });
+      onQuiet({ start: me.quiet_start, end: me.quiet_end }); toast(t("saved"), "ok");
+    } catch { toast(t("errGeneric"), "error"); }
+  };
+  return (
+    <>
+      <h1 className="status-title">{t("settings")}</h1>
+      <Link className="btn block" to="/caregiver/account">👤 {t("accountLink")}</Link>
+      <section className="card" aria-labelledby="quiet-h">
+        <h2 id="quiet-h">{t("quietT")}</h2>
+        <p className="hint">{t("quietS")}</p>
+        <div className="row">
+          <div className="field"><label htmlFor="q-from">{t("quietFrom")}</label><input id="q-from" className="input" type="time" value={start} onChange={(e) => setStart(e.target.value)} /></div>
+          <div className="field"><label htmlFor="q-to">{t("quietTo")}</label><input id="q-to" className="input" type="time" value={end} onChange={(e) => setEnd(e.target.value)} /></div>
         </div>
-      </header>
-      <main className="main">
-        {view === "account" ? (
-          <>
-            <button type="button" className="btn ghost" style={{ justifySelf: "start" }} onClick={() => setView("home")}>{t("back")}</button>
-            <Suspense fallback={<p className="status-sub" role="status">{t("loading")}</p>}><Account /></Suspense>
-          </>
-        ) : view === "invites" ? (
-          <Invites invites={invites} onBack={() => setView("home")} onDone={poll} />
-        ) : view === "list" ? (
-          <NoteList notes={notes} t={t} lang={lang} onOpen={openNote} onBack={() => setView("home")} />
-        ) : detail ? (
-          <AlertDetail d={detail} busy={busy} onConfirm={confirm} onClose={() => setOpenId(null)} />
-        ) : (
-          <PatientsHome patients={patients} invites={invites.length} onInvites={() => setView("invites")} onChanged={poll} />
-        )}
-        {view !== "account" && <button type="button" className="btn ghost" onClick={() => logout()}>{t("signOut")}</button>}
-      </main>
-      {popup && <PopUp n={popup} t={t} onOpen={() => open(popup.alert_id)} onLater={() => later(popup)} />}
-    </div>
+        <button type="button" className="btn primary" onClick={save_}>{t("save")}</button>
+      </section>
+      <DisplaySettings />
+      <TestNotification />
+      <p className="notice">{t("prototype")}</p>
+      <button type="button" className="btn block" onClick={() => logout()}>{t("signOut")}</button>
+    </>
   );
 }
 
@@ -257,8 +301,8 @@ function PatientCard({ p, onChanged }: { p: CaregiverPatient; onChanged: () => v
   );
 }
 
-function Invites({ invites, onBack, onDone }: { invites: Invitation[]; onBack: () => void; onDone: () => void }) {
-  const { t, dir } = useI18n();
+function Invites({ invites, onDone }: { invites: Invitation[]; onDone: () => void }) {
+  const { t } = useI18n();
   const toast = useToast();
   const answer = async (id: number, yes: boolean) => {
     try { await api(`/caregiver/invitations/${id}/${yes ? "accept" : "decline"}`, { method: "POST" }); onDone(); }
@@ -266,7 +310,6 @@ function Invites({ invites, onBack, onDone }: { invites: Invitation[]; onBack: (
   };
   return (
     <>
-      <button type="button" className="btn ghost" style={{ justifySelf: "start" }} onClick={onBack}>{dir === "rtl" ? "→" : "←"} {t("back")}</button>
       <h1 className="status-title">{t("invitesT")}</h1>
       {!invites.length && <p className="status-sub">{t("noInvites")}</p>}
       {invites.map((i) => (
@@ -284,12 +327,10 @@ function Invites({ invites, onBack, onDone }: { invites: Invitation[]; onBack: (
   );
 }
 
-function NoteList({ notes, t, lang, onOpen, onBack }: { notes: Notification[]; t: (k: Key, v?: Record<string, string | number>) => string; lang: string; onOpen: (n: Notification) => void; onBack: () => void }) {
-  const rtl = lang === "darija" || lang === "ar";
+function NoteList({ notes, t, lang, onOpen }: { notes: Notification[]; t: (k: Key, v?: Record<string, string | number>) => string; lang: string; onOpen: (n: Notification) => void }) {
   return (
     <>
-      <button type="button" className="btn ghost" style={{ justifySelf: "start" }} onClick={onBack}>{rtl ? "→" : "←"} {t("back")}</button>
-      <h1 className="status-title">{t("notesT")}</h1>
+      <h1 className="status-title">{t("alertsT")}</h1>
       {!notes.length && <p className="status-sub">{t("noNotes")}</p>}
       <div className="list">
         {notes.map((n) => {

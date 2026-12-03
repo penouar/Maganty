@@ -5,13 +5,13 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import clock, views
+from .. import baseline, clock, i18n, notify, views
 from ..agent import orchestrator as orch
 from ..config import get_settings
 from ..db import get_session
-from ..models import Alert, MonitoringPause, Reading, User
+from ..models import Alert, AlertFeedback, AlertState, MonitoringPause, Reading, User
 from ..rules import reading_reason, should_trigger
-from ..schemas import AnswerIn, ApproveIn, ReadingIn, SpeakingIn
+from ..schemas import AnswerIn, ApproveIn, FeedbackIn, ReadingIn, SpeakingIn
 from ..security import current_patient
 
 router = APIRouter(tags=["patient"])
@@ -149,11 +149,56 @@ async def cancel(alert_id: int, user: User = Depends(current_patient), session: 
 
 @router.get("/alerts/history")
 async def history(user: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
+    """My past alerts: what happened, WHY (reason keys + my answers + the reading), what was sent, my feedback."""
     lang = await orch._lang(session, user.user_id)
-    names = {u.user_id: u.name for u in (await session.execute(select(User))).scalars()}
     rows = (await session.execute(orch._alert_query().where(Alert.user_id == user.user_id)
-                                  .order_by(Alert.alert_id.desc()).limit(20))).scalars().all()
-    return [{"alert_id": a.alert_id, "time": clock.aware(a.time).isoformat(), "outcome": a.outcome.value if a.outcome else None,
+                                  .order_by(Alert.alert_id.desc()).limit(30))).scalars().all()
+    ids = [a.alert_id for a in rows]
+    recipients = {n.user_id for a in rows for x in a.actions for n in x.notifications}
+    names = {u.user_id: u.name for u in (await session.execute(select(User).where(User.user_id.in_(recipients or {-1})))).scalars()}
+    fb = {f.alert_id: f for f in (await session.execute(select(AlertFeedback).where(AlertFeedback.alert_id.in_(ids or [-1])))).scalars()}
+    return [{"alert_id": a.alert_id, "time": clock.aware(a.time).isoformat(),
+             "closed_at": clock.aware(a.closed_at).isoformat() if a.closed_at else None,
+             "outcome": a.outcome.value if a.outcome else None, "trigger_source": a.trigger_source,
              "stop_reason": a.stop_reason.value if a.stop_reason else None, "state": a.state.value,
-             "questions": [{"question": q.question, "answer": q.answer} for q in a.questions],
-             "actions": [views.action_view(x, lang, names) for x in a.actions]} for a in rows]
+             "uncertain": a.uncertain, "escalated": a.escalated,
+             "readings": {"heart_rate": a.trigger_reading.heart_rate, "oxygen": a.trigger_reading.oxygen},
+             "reasons": notify.reason_keys(a),
+             "message": i18n.relocalize(a.patient_message, lang),
+             "questions": [{"key": q.key, "question": q.question, "answer": q.answer, "source": q.answer_source} for q in a.questions],
+             "actions": [views.action_view(x, lang, names) for x in a.actions],
+             "feedback": ({"verdict": fb[a.alert_id].verdict, "comment": fb[a.alert_id].comment} if a.alert_id in fb else None)}
+            for a in rows]
+
+
+@router.post("/alerts/{alert_id}/feedback")
+async def feedback(alert_id: int, body: FeedbackIn, user: User = Depends(current_patient),
+                   session: AsyncSession = Depends(get_session)):
+    """"This was wrong" (or right) on a FINISHED alert. Stored for review only: it never changes a decision."""
+    a = await _own_alert(session, user, alert_id)
+    if a.state != AlertState.closed:
+        raise HTTPException(409, "You can give feedback once the alert is finished")
+    row = (await session.execute(select(AlertFeedback).where(AlertFeedback.alert_id == alert_id))).scalar_one_or_none()
+    if row is None:
+        row = AlertFeedback(alert_id=alert_id, user_id=user.user_id)
+        session.add(row)
+    row.verdict, row.comment, row.created_at = body.verdict, body.comment, clock.now()
+    await session.commit()
+    return {"verdict": row.verdict, "comment": row.comment}
+
+
+@router.get("/readings/trend")
+async def trend(days: int = 7, user: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
+    """Daily heart rate (min / average / max) and lowest oxygen for the last N days, plus the personal baseline."""
+    days = max(1, min(days, 30))
+    since = clock.now() - timedelta(days=days)
+    rows = (await session.execute(select(Reading).where(Reading.user_id == user.user_id, Reading.time >= since)
+                                  .order_by(Reading.time))).scalars().all()
+    by_day: dict[str, list[Reading]] = {}
+    for r in rows:
+        by_day.setdefault(clock.aware(r.time).date().isoformat(), []).append(r)
+    out = [{"day": d, "hr_min": min(x.heart_rate for x in rs), "hr_avg": round(sum(x.heart_rate for x in rs) / len(rs)),
+            "hr_max": max(x.heart_rate for x in rs), "spo2_min": min(x.oxygen for x in rs), "count": len(rs)}
+           for d, rs in sorted(by_day.items())]
+    return {"days": out, "baseline": await baseline.personal_baseline(session, user.user_id),
+            "limits": {"hr_high": get_settings().hr_high, "hr_low": get_settings().hr_low, "spo2_low": get_settings().spo2_low}}

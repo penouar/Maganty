@@ -61,7 +61,8 @@ def _demo_allowed(u: User) -> bool:
 
 def _me(u: User) -> dict:
     return {"user_id": u.user_id, "name": u.name, "role": u.role.value, "phone": u.phone, "email": u.email,
-            "language": u.language, "onboarded": u.role != Role.patient or u.onboarded_at is not None}
+            "language": u.language, "onboarded": u.role != Role.patient or u.onboarded_at is not None,
+            "quiet_start": u.quiet_start, "quiet_end": u.quiet_end}
 
 
 # ------------------------------------------------------------------ register / sign in
@@ -174,7 +175,7 @@ async def me(u: User = Depends(current_user)):
 @router.put("/me")
 async def update_me(body: ProfileIn, u: User = Depends(current_user), session: AsyncSession = Depends(get_session)):
     for k, v in body.model_dump(exclude_none=True).items():
-        setattr(u, k, v)
+        setattr(u, k, v or None if k.startswith("quiet_") else v)
     if body.language and u.role == Role.patient:
         st = await session.get(PatientSetting, u.user_id)
         if st:
