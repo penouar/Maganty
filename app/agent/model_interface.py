@@ -37,6 +37,8 @@ class Facts:
     medicine_taken_today: bool | None = None
     appointment_attended: bool | None = None
     seconds_left: int = 90  # of the 90 s check-in limit
+    seed: int = 0  # this check-in (alert id): seeded paraphrase / tie-break choice in the mock
+    patient_seed: int = 0  # this patient: wording differs between people, reproducibly
 
 
 @dataclass
@@ -66,7 +68,8 @@ def _ans(facts: Facts, key: str) -> str | None:
 
 
 class MockModel:
-    """Deterministic, offline stand-in for the LLM. Covers the three SRD test cases."""
+    """SCRIPTED mock: a fixed 4-question script covering the three SRD test cases. Kept for the state-machine tests
+    (they script exact answers); MODEL_PROVIDER=scripted selects it. The default mock is RichMockModel (rich_mock.py)."""
 
     async def next(self, facts: Facts) -> ModelReply:
         t0 = time.perf_counter()
@@ -347,5 +350,8 @@ def build_model(settings: Settings) -> AgentModel:
             return AnthropicModel(settings)
         import logging
         logging.getLogger("maganty").warning("MODEL_PROVIDER=anthropic but no ANTHROPIC_API_KEY: using the mock model")
-    return MockModel()
+    if settings.model_provider == "scripted":
+        return MockModel()
+    from .rich_mock import RichMockModel  # the default: offline, free, rule-based
+    return RichMockModel()
 

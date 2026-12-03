@@ -72,14 +72,28 @@ export default function Login() {
       {demos.length > 0 && (
         <section className="card" aria-labelledby="demo-h">
           <h2 id="demo-h">{t("demoTitle")}</h2>
-          <div className="demo-list">
-            {demos.map((d) => (
+          {(() => {
+            const btn = (d: DemoAccount) => (
               <button key={d.email} type="button" className={`btn demo ${busy === d.email ? "busy" : ""}`} disabled={!!busy} onClick={() => demo(d)}>
                 <span className="demo-ico" aria-hidden="true">{ICON[d.role]}</span>
                 <span className="demo-txt"><b>{d.name}</b><span>{t(`role_${d.role}` as Key)} · {t(`demo_${d.about}` as Key)}</span></span>
               </button>
-            ))}
-          </div>
+            );
+            // the five main accounts first; the extra patient profiles (different histories) behind "more"
+            const main = demos.filter((d) => ["aalia", "youssef", "samira", "samir", "karim"].includes(d.about));
+            const more = demos.filter((d) => !main.includes(d));
+            return (
+              <>
+                <div className="demo-list">{main.map(btn)}</div>
+                {more.length > 0 && (
+                  <details className="demo-more">
+                    <summary>{t("demoMore", { n: more.length })}</summary>
+                    <div className="demo-list">{more.map(btn)}</div>
+                  </details>
+                )}
+              </>
+            );
+          })()}
           <p className="hint">{t("demoNote")}</p>
         </section>
       )}

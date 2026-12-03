@@ -54,6 +54,17 @@ export default function DevPage() {
           <label className="switch">Fast-forward (pretend an abnormal heart rate already lasted 30 s)<input type="checkbox" checked={ff} onChange={(e) => setFf(e.target.checked)} /></label>
           <p className="notice info">To stream readings like a real watch, use ⌚ in the patient app.</p>
         </section>
+        <section className="card" aria-labelledby="a">
+          <h2 id="a">Answer for me (the current question)</h2>
+          <p>The mock model's questions differ per patient, so these answer by meaning, whatever the question is.</p>
+          <div className="row">
+            {([["Reassuring", "reassuring"], ["Concerning", "concerning"], ["Not sure", "unsure"], ["I need help", "emergency"]] as const).map(([l, intent]) => (
+              <button key={intent} type="button" className="btn" disabled={!isPatient || busy}
+                onClick={() => run(`Answered: ${l}`, () => api("/dev/autoanswer", { method: "POST", body: { intent } }))}>{l}</button>
+            ))}
+          </div>
+        </section>
+        <AiStatus />
         <section className="card" aria-labelledby="s">
           <h2 id="s">Skip waiting (moves the simulated clock)</h2>
           <div className="row">
@@ -82,5 +93,39 @@ export default function DevPage() {
         </section>
       </main>
     </div>
+  );
+}
+
+type Call = { model_call_id: number; alert_id: number | null; step: number; model: string; valid: boolean; error: string | null;
+  latency_ms: number | null; request: Record<string, unknown> | null; response: Record<string, unknown> | null; at: string | null };
+type Status = { provider: string; active_model: string; model_name: string; api_key_present: boolean; real_model_enabled: boolean;
+  bank: { questions: number; topics: Record<string, number>; languages: string[] }; scoring: Record<string, number>;
+  scoring_status: string; how_to_switch: string[]; recent_calls: Call[] };
+
+/** AI status (developer / admin): which model runs, the question bank, the latest calls with their exact inputs. */
+function AiStatus() {
+  const [st, setSt] = useState<Status | null>(null);
+  usePoll(async () => setSt(await api<Status>("/dev/ai-status")), 4000, []);
+  if (!st) return null;
+  return (
+    <section className="card" aria-labelledby="ai">
+      <h2 id="ai">AI status</h2>
+      <p><b>Provider:</b> {st.provider} · <b>running:</b> {st.active_model}
+        {st.real_model_enabled ? ` (${st.model_name})` : " · the real model is OFF"} · API key {st.api_key_present ? "present" : "absent"}</p>
+      <p><b>Question bank:</b> {st.bank.questions} questions, {Object.keys(st.bank.topics).length} topics, languages {st.bank.languages.join(", ")}</p>
+      <p><b>Scoring</b> ({st.scoring_status}): {Object.entries(st.scoring).map(([k, v]) => `${k} ${v}`).join(" · ")}</p>
+      <details><summary>How to switch to the real model</summary><ul>{st.how_to_switch.map((x) => <li key={x}>{x}</li>)}</ul></details>
+      <h3>Latest decisions and questions</h3>
+      <div className="log">
+        {st.recent_calls.length === 0 && <div>No model calls yet.</div>}
+        {st.recent_calls.map((c) => (
+          <details key={c.model_call_id}>
+            <summary>#{c.alert_id} step {c.step} · {c.model} · {String(c.response?.kind ?? "")} {String(c.response?.key ?? c.response?.outcome ?? "")}
+              {c.response?.reason ? ` - ${String(c.response.reason)}` : ""} · {c.latency_ms ?? 0} ms{c.valid ? "" : " · INVALID"}</summary>
+            <pre className="json">{JSON.stringify(c.request, null, 2)}</pre>
+          </details>
+        ))}
+      </div>
+    </section>
   );
 }

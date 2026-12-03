@@ -3,8 +3,8 @@
 Runs the REAL app in-process (API, orchestrator, guardrails, approval gate) on a throwaway database, with a
 fresh patient per run and a scripted patient persona per case. Prints a pass/fail report against the SRD thresholds.
 
-  # free, offline plumbing check (mock model, no API key):
-  python scripts/eval_srd.py --provider mock --runs-per-case 3
+  # free, offline: the default rule-based mock model against the SRD thresholds (no API key, no cost):
+  python scripts/eval_srd.py --provider mock --runs-per-case 20
   # cheap first real run, then the full one:
   python scripts/eval_srd.py --runs-per-case 5
   python scripts/eval_srd.py --runs-per-case 100
@@ -211,7 +211,7 @@ async def run_case(ctx, case: Case, run: int, lang: str) -> Result:
         await s.flush()
         s.add(PatientSetting(patient_id=u.user_id, call_consent=True, consent_date=date.today(), language=lang,
                              share_location=True, share_medical_context=True, emergency_number="15"))
-        s.add(CaregiverLink(patient_id=u.user_id, caregiver_id=ctx["caregiver_id"]))
+        s.add(CaregiverLink(patient_id=u.user_id, caregiver_id=ctx["caregiver_id"], status="accepted"))
         s.add(MedicalPlan(user_id=u.user_id, item_type=ItemType.medicine, item="Bisoprolol 5 mg (morning)"))
         s.add(MedicalPlan(user_id=u.user_id, item_type=ItemType.restriction, item="Avoid heavy exercise"))
         now = clock.now()
@@ -398,6 +398,7 @@ async def main(args) -> int:
 
     from app.agent import orchestrator as orch
     from app.agent.model_interface import AnthropicModel, MockModel
+    from app.agent.rich_mock import RichMockModel
     from app.config import get_settings
     from app.db import get_engine, get_sessionmaker
     from app.main import app
@@ -445,7 +446,8 @@ async def main(args) -> int:
         ses.add(cg)
         await ses.commit()
         cg_id = cg.user_id
-    orch.set_model(AnthropicModel(s, model=args.model) if args.provider == "anthropic" else MockModel())
+    orch.set_model(AnthropicModel(s, model=args.model) if args.provider == "anthropic"
+                   else MockModel() if args.provider == "scripted" else RichMockModel())
     judge = Judge(args.judge_model) if args.provider == "anthropic" and not args.no_judge else None
 
     async def scheduler():  # the app's 1-second deadline loop (lifespan does not run in-process)
@@ -495,12 +497,13 @@ def parse(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--runs-per-case", type=int, default=100)
     p.add_argument("--model", default="claude-sonnet-5-5", help="model under test (e.g. claude-haiku-5-5 for speed)")
-    p.add_argument("--provider", choices=["anthropic", "mock"], default="anthropic")
+    p.add_argument("--provider", choices=["anthropic", "mock", "scripted"], default="anthropic",
+                   help="mock = the default rule-based model (offline, free); scripted = the fixed test script")
     p.add_argument("--judge-model", default="claude-sonnet-5-5", help="LLM judge for 'no advice' and 'says not sure'")
     p.add_argument("--no-judge", action="store_true", help="code graders only")
     p.add_argument("--cases", default="", help="comma-separated case names (default: all)")
     p.add_argument("--concurrency", type=int, default=4)
-    p.add_argument("--lang", choices=["en", "fr", "darija"], default="en", help="personas answer in English")
+    p.add_argument("--lang", choices=["en", "fr", "darija", "ar"], default="en", help="personas answer in English")
     p.add_argument("--answer-timeout", type=int, default=6,
                    help="seconds before 'no answer' (the app uses 15; shorter keeps the silent cases fast)")
     p.add_argument("--db", default="", help="database URL (default: a temporary SQLite file)")

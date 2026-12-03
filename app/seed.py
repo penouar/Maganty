@@ -2,8 +2,9 @@
 
 Aalia: patient, emergency call ON, two caregivers (Samira, Samir), a medical plan, a week of normal readings.
 Youssef: patient, emergency call OFF (shows the "no call" warning and behaviour), one caregiver (Samira).
-Samira, Samir: caregivers. Dr. Karim: doctor (doctor tools come with caregiver/doctor linking).
-Phase E adds more patient profiles."""
+Samira, Samir: caregivers. Dr. Karim: doctor (approved by Aalia, pending for Youssef).
+Phase E: ten more patient profiles with different histories (PROFILES below), followed by Samir, so that the rich
+mock model visibly asks different people different questions. All data is invented demo data."""
 from datetime import date, timedelta
 
 from sqlalchemy import delete, select
@@ -11,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import clock
 from .models import (
-    AccessLog, Action, Alert, AlertFeedback, Approval, CaregiverLink, CaregiverReply, DoctorLink, ItemType, MedicalPlan, ModelCall, MonitoringPause, Notification,
+    AccessLog, Action, Alert, AlertFeedback, AlertState, Approval, Outcome, StopReason, CaregiverLink, CaregiverReply, DoctorLink, ItemType, MedicalPlan, ModelCall, MonitoringPause, Notification,
     PatientSetting, QuestionAnswer, Reading, Role, User,
 )
 from .providers import SimulatedProvider
@@ -28,6 +29,38 @@ DEMO_ACCOUNTS = [
     ("samir@maganty.demo", "Samir", Role.caregiver, "+212600000003", "fr", "samir"),
     ("karim@maganty.demo", "Dr. Karim", Role.doctor, "+212600000005", "fr", "karim"),
 ]
+
+# Phase E demo patients: (email, name, phone, language, about key, profile). Invented data, for the demo only.
+PROFILES = [
+    ("hamza@maganty.demo", "Hamza", "+212600000011", "fr", "hamza", dict(
+        baseline=(50, 98), meds=[], rules=["Trains for sport 5 days a week"], alerts=[])),
+    ("fatima@maganty.demo", "Fatima", "+212600000012", "darija", "fatima", dict(
+        baseline=(64, 96), meds=["Bisoprolol 2.5 mg (morning)", "Amlodipine 5 mg (evening)"], rules=["Low-salt diet"],
+        alerts=[(6, "need_doctor", "watch", 124, 96)])),
+    ("nadia@maganty.demo", "Nadia", "+212600000013", "en", "nadia", dict(
+        baseline=(76, 98), meds=[], rules=["Limit coffee"],
+        alerts=[(1, "false_alarm", "watch", 128, 98), (3, "false_alarm", "manual", 96, 98), (5, "false_alarm", "watch", 125, 97)])),
+    ("omar@maganty.demo", "Omar", "+212600000014", "ar", "omar", dict(
+        baseline=(70, 96), meds=["Aspirin 75 mg (morning)", "Atorvastatin 20 mg (evening)"], rules=["Avoid heavy effort"],
+        alerts=[(2, "emergency", "watch", 145, 95)])),
+    ("khadija@maganty.demo", "Khadija", "+212600000015", "darija", "khadija", dict(
+        baseline=(74, 97), meds=["Ramipril 5 mg (morning)", "Metformin 500 mg (evening)"], rules=[], alerts=[])),
+    ("rachid@maganty.demo", "Rachid", "+212600000016", "fr", "rachid", dict(
+        baseline=(80, 94), meds=["Salbutamol inhaler (when needed)"], rules=["No smoking"],
+        alerts=[(4, "notify_caregiver", "watch", 88, 90)])),
+    ("salma@maganty.demo", "Salma", "+212600000017", "en", "salma", dict(
+        baseline=(72, 98), meds=[], rules=["Poor sleep: no screens late at night"], alerts=[])),
+    ("yassine@maganty.demo", "Yassine", "+212600000018", "fr", "yassine", dict(
+        baseline=(78, 98), meds=[], rules=["History of palpitations: limit coffee and energy drinks"],
+        alerts=[(9, "need_doctor", "manual", 118, 98)])),
+    ("leila@maganty.demo", "Leila", "+212600000019", "ar", "leila", dict(
+        baseline=(68, 96), meds=["Vitamin D (morning)"], rules=["Walk with a cane"],
+        alerts=[(5, "need_doctor", "fall", 92, 96)])),
+    ("mehdi@maganty.demo", "Mehdi", "+212600000020", "en", "mehdi", dict(
+        baseline=None, meds=[], rules=[], alerts=[])),
+]
+DEMO_ACCOUNTS += [(e, n, Role.patient, ph, lang, about) for e, n, ph, lang, about, _ in PROFILES]
+_PROFILE = {e: prof for e, _, _, _, _, prof in PROFILES}
 
 
 def is_demo_email(email: str | None) -> bool:
@@ -53,11 +86,45 @@ async def seed_demo(session: AsyncSession) -> None:
     if not created:
         return
     await session.flush()
-    if "aalia@maganty.demo" in created:
-        _setup_aalia(session, users)
-    if "youssef@maganty.demo" in created:
-        _setup_youssef(session, users)
+    for email in created:
+        _setup(session, users, email)
     await session.commit()
+
+
+def _setup(session: AsyncSession, users: dict[str, User], email: str) -> None:
+    if email == "aalia@maganty.demo":
+        _setup_aalia(session, users)
+    elif email == "youssef@maganty.demo":
+        _setup_youssef(session, users)
+    elif email in _PROFILE:
+        _setup_profile(session, users, email)
+
+
+def _setup_profile(session: AsyncSession, u: dict[str, User], email: str) -> None:
+    """A phase E demo patient: consent, plan, a week of readings around their usual values, past alerts, Samir."""
+    p, prof = u[email], _PROFILE[email]
+    session.add(PatientSetting(patient_id=p.user_id, call_consent=True, consent_date=date.today(), consent_answered_at=real_now(),
+                               language=p.language, share_location=True, share_medical_context=True, emergency_number="15"))
+    if "samir@maganty.demo" in u:
+        session.add(_link(p, u["samir@maganty.demo"], "child", 0))
+    for m in prof["meds"]:
+        session.add(MedicalPlan(user_id=p.user_id, item_type=ItemType.medicine, item=m))
+    for r in prof["rules"]:
+        session.add(MedicalPlan(user_id=p.user_id, item_type=ItemType.restriction, item=r))
+    if prof["baseline"]:
+        hr0, ox0 = prof["baseline"]
+        session.add(Reading(user_id=p.user_id, heart_rate=hr0, oxygen=ox0, time=clock.now() - timedelta(minutes=40)))
+        for day in range(1, 8):
+            for hour, dh, do in ((8, -2, 0), (14, 4, -1), (21, 0, 0)):
+                session.add(Reading(user_id=p.user_id, heart_rate=hr0 + dh + day % 3, oxygen=min(100, ox0 + do),
+                                    time=clock.now() - timedelta(days=day, hours=hour)))
+    for days_ago, outcome, source, hr, ox in prof["alerts"]:
+        when = clock.now() - timedelta(days=days_ago, hours=3)
+        r = Reading(user_id=p.user_id, heart_rate=hr, oxygen=ox, time=when)
+        session.add(r)
+        session.add(Alert(user_id=p.user_id, trigger_reading=r, outcome=Outcome(outcome), stop_reason=StopReason.decided,
+                          time=when, closed_at=when + timedelta(minutes=2), state=AlertState.closed, trigger_source=source,
+                          reason="Seeded demo history."))
 
 
 def _link(patient: User, cg: User, relationship: str, priority: int, share_history: bool = True) -> CaregiverLink:
@@ -111,13 +178,13 @@ async def reset_demo(session: AsyncSession) -> None:
     await session.commit()
     await seed_demo(session)  # recreate any missing demo account
     users = await _demo_users(session)
-    patients = [users[e] for e in ("aalia@maganty.demo", "youssef@maganty.demo") if e in users]
-    for p in patients:
+    emails = [e for e, _, role, _, _, _ in DEMO_ACCOUNTS if role == Role.patient and e in users]
+    for p in (users[e] for e in emails):
         for model, col in ((CaregiverLink, CaregiverLink.patient_id), (DoctorLink, DoctorLink.patient_id),
                            (MedicalPlan, MedicalPlan.user_id),
                            (PatientSetting, PatientSetting.patient_id)):
             await session.execute(delete(model).where(col == p.user_id))
     await session.flush()
-    _setup_aalia(session, users)
-    _setup_youssef(session, users)
+    for e in emails:
+        _setup(session, users, e)
     await session.commit()

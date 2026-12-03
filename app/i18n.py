@@ -196,13 +196,32 @@ def t(key: str, lang: str) -> str:
     return d.get(lang) or d["en"]
 
 
+def is_catalog(key: str | None) -> bool:
+    """A question the app can re-render in any language (classic catalog or the phase E bank)."""
+    from .agent import question_bank
+    return bool(key) and (key in QUESTIONS or question_bank.parse_key(key) is not None)
+
+
 def question_text(key: str, lang: str) -> str:
+    from .agent import question_bank
+    if question_bank.parse_key(key):
+        return question_bank.text(key, lang)
     q = QUESTIONS[key]["text"]
     return q.get(lang) or q["en"]
 
 
 def question_choices(key: str, lang: str) -> list[dict]:
+    from .agent import question_bank
+    if question_bank.parse_key(key):
+        return question_bank.choices(key, lang)
     return [{"value": v, "label": lab.get(lang) or lab["en"]} for v, lab in QUESTIONS[key]["choices"]]
+
+
+def answer_label(key: str, value: str | None, lang: str) -> str | None:
+    """The label of a tapped answer in `lang` (free text is returned as typed / spoken)."""
+    if not value or not is_catalog(key):
+        return value
+    return next((c["label"] for c in question_choices(key, lang) if c["value"] == value), value)
 
 
 # ---------------------------------------------------------------------------- Arabic (Modern Standard Arabic)

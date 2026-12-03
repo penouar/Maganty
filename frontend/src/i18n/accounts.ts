@@ -1,6 +1,12 @@
 // Phase B strings: accounts, onboarding, warnings. Darija and Arabic are first drafts: native-speaker review pending.
 export const ACCOUNT_STRINGS = {
  en: {
+  demoMore: "More demo patients ({n}), each with a different history",
+  demo_hamza: "Athlete · low resting heart rate", demo_fatima: "Older adult · beta-blocker, morning and evening medicines",
+  demo_nadia: "Anxious · three false alarms this week", demo_omar: "Emergency two days ago",
+  demo_khadija: "Two daily medicines · sometimes forgets", demo_rachid: "Lower oxygen · lung condition",
+  demo_salma: "Poor sleep · night-time alerts", demo_yassine: "History of palpitations · limit coffee",
+  demo_leila: "Fall risk · fell five days ago", demo_mehdi: "New user · no history yet",
   createAccount: "Create an account",
   forgotPw: "Forgot your password?",
   noAccount: "New to Maganty?",
@@ -118,6 +124,12 @@ export const ACCOUNT_STRINGS = {
   doctorEmpty: "No patients yet. A patient has to approve your access first; this comes with patient linking.",
  },
  fr: {
+  demoMore: "Autres patients de démo ({n}), chacun avec un historique différent",
+  demo_hamza: "Sportif · cœur lent au repos", demo_fatima: "Personne âgée · bêtabloquant, médicaments matin et soir",
+  demo_nadia: "Anxieuse · trois fausses alertes cette semaine", demo_omar: "Urgence il y a deux jours",
+  demo_khadija: "Deux médicaments par jour · oublie parfois", demo_rachid: "Oxygène plus bas · problème pulmonaire",
+  demo_salma: "Sommeil difficile · alertes la nuit", demo_yassine: "Antécédents de palpitations · limiter le café",
+  demo_leila: "Risque de chute · chute il y a cinq jours", demo_mehdi: "Nouvel utilisateur · pas d'historique",
   createAccount: "Créer un compte",
   forgotPw: "Mot de passe oublié ?",
   noAccount: "Nouveau sur Maganty ?",
@@ -235,6 +247,12 @@ export const ACCOUNT_STRINGS = {
   doctorEmpty: "Aucun patient pour l'instant. Un patient doit d'abord approuver votre accès ; cela arrive avec la liaison des patients.",
  },
  darija: {
+  demoMore: "مرضى تجريبيين آخرين ({n})، كل واحد بتاريخ مختالف",
+  demo_hamza: "رياضي · القلب بطيء فالراحة", demo_fatima: "كبيرة فالسن · دوا القلب، دوا الصباح والعشية",
+  demo_nadia: "كتقلق بزاف · ثلاث تنبيهات غالطة هاد السيمانة", demo_omar: "طوارئ هادي يومين",
+  demo_khadija: "جوج أدوية فالنهار · كتنسى شي مرات", demo_rachid: "الأكسجين ناقص شوية · مشكل فالرية",
+  demo_salma: "النعاس قليل · تنبيهات فالليل", demo_yassine: "عندو الخفقان من قبل · قلل القهوة",
+  demo_leila: "خطر الطيحة · طاحت هادي خمس أيام", demo_mehdi: "مستعمل جديد · ما عندو تاريخ",
   createAccount: "صايب حساب",
   forgotPw: "نسيتي كلمة السر؟",
   noAccount: "جديد فـ Maganty؟",
@@ -352,6 +370,12 @@ export const ACCOUNT_STRINGS = {
   doctorEmpty: "مازال ما عندك حتى مريض. المريض خاصو يوافق على الدخول ديالك؛ هادشي غادي يجي مع ربط المرضى.",
  },
  ar: {
+  demoMore: "مرضى تجريبيون آخرون ({n})، لكل منهم سجل مختلف",
+  demo_hamza: "رياضي · نبض بطيء في الراحة", demo_fatima: "مسنّة · حاصر بيتا، أدوية صباحًا ومساءً",
+  demo_nadia: "قلقة · ثلاثة إنذارات خاطئة هذا الأسبوع", demo_omar: "حالة طارئة قبل يومين",
+  demo_khadija: "دواءان يوميًا · تنسى أحيانًا", demo_rachid: "أكسجين أقل · مشكلة في الرئة",
+  demo_salma: "نوم سيئ · تنبيهات ليلية", demo_yassine: "سوابق خفقان · تقليل القهوة",
+  demo_leila: "خطر السقوط · سقطت قبل خمسة أيام", demo_mehdi: "مستخدم جديد · لا سجل بعد",
   createAccount: "إنشاء حساب",
   forgotPw: "نسيت كلمة المرور؟",
   noAccount: "جديد في Maganty؟",

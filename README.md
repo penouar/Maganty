@@ -163,6 +163,45 @@ languages mirror the order.
   the history or changes the plan, a row is added to `access_log`; the patient sees the list in Settings.
   **Download my data** (`GET /api/me/export`) returns everything stored about the patient as JSON.
 
+## The mock AI (phase E): different questions for different people
+`MODEL_PROVIDER=mock` (the default) runs **`RichMockModel`** (`app/agent/rich_mock.py`): offline, free, rule-based.
+It is **not** a real AI, and its rules are **not medical rules**: the question order, the scoring table and every
+weight are placeholders marked *pending clinical review*. It only proposes; the guardrails and the approval gate decide.
+* **Question bank** (`app/agent/question_bank.py`): 64 questions in 17 topics (chest, breathing, dizziness, pain
+  location, exertion, rest, medicine taken, missed doses, food and drink, sleep, stress, appointments, previous alerts,
+  time of day, fall, palpitations, fatigue) plus the opening "how do you feel" question. Each has tags, a choice set
+  (always with "not sure" and "I need help"), a safety level (red flag / symptom / context), answer weights and two
+  paraphrases in Darija (Arabic script), Arabic, French and English, all under 15 words (checked at import).
+* **Selection**: "how do you feel" first (worded for the trigger and time of day), then the one red-flag question for
+  the symptom given (pain spreading, fainting, head injury after a fall, too breathless to speak, about to collapse),
+  then the most relevant follow-ups from the patient's data - trigger type, reading vs personal baseline, medicines
+  and restrictions in the plan, recent alerts and outcomes, medicine adherence, time of day - and the previous answer.
+  Never the same question twice; one cause question per topic. Paraphrases and ties are chosen with a seeded random
+  generator (patient + check-in): different people see different wording, every run is reproducible.
+* **Decision**: a concern score from the answers and the data (oxygen, extreme heart rate, distance from baseline,
+  recent emergency, missed medicine), not a fixed script. Red-flag "yes" → emergency proposal; "not sure", injection
+  attempts or a contradiction ("fine", then chest pain) → caregivers, marked *not sure*; symptoms never end as a false
+  alarm; every reason is one factual sentence.
+* **Language** follows the patient's current language even in the middle of a check-in (questions are stored as
+  `b.<question>.<paraphrase>` and re-rendered); caregivers see the questions and answers in their own language.
+* **Twelve demo patients** (login page → "More demo patients"): athlete, older adult on a beta-blocker, anxious with
+  three recent false alarms, emergency two days ago, two daily medicines, lower oxygen, poor sleep, palpitations
+  history, fall risk, brand-new user, plus Aalia and Youssef. Their invented histories make the mock ask them visibly
+  different questions.
+* **Evaluation on the mock**: `python scripts/eval_srd.py --provider mock --runs-per-case 20` runs the real app
+  in-process against the SRD thresholds (latest run: every threshold passed - expected outcome 100 %, "not sure" 100 %,
+  emergencies 100 %, no advice 100 %, ≤ 5 questions 100 %, decision within 5 s 100 %, 240 check-ins).
+  `--provider scripted` runs the old fixed script; `--provider anthropic` the real model (asks before spending).
+* **Native-speaker review**: `docs/native-review/questions-bank.{md,csv}` - 30 questions per language from the bank,
+  spread over every topic, with an English reference and empty reviewer columns
+  (`python scripts/sample_questions.py --provider mock` regenerates it).
+* **Developer tools**: `/dev` → *Answer for me* (reassuring / concerning / not sure / I need help, whatever the
+  question is) and **AI status**: provider, whether the real model is on, the bank, the scoring table, how to switch,
+  and the latest model calls with the exact inputs they received.
+* `MODEL_PROVIDER=scripted` keeps the old fixed 4-question script (the state-machine tests use it because they script
+  exact answers). `MODEL_PROVIDER=anthropic` + `ANTHROPIC_API_KEY` switches to the real model - unchanged, disabled
+  by default.
+
 ## Notifications (phase 1: in-app, no SMS)
 Caregiver alerts, emergency alerts and "the emergency call failed" are **in-app notifications** (`app/notify.py`),
 stored per user in `notifications` and pushed live over **Server-Sent Events** (`GET /api/notifications/stream?ticket=`),

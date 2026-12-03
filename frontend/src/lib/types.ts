@@ -46,7 +46,8 @@ export type Invitation = { link_id: number; patient: { user_id: number; name: st
 export type CaregiverAlert = {
   alert_id: number; patient: { name: string; phone: string }; time: string; category: string; preview: string;
   readings: { heart_rate: number; oxygen: number };
-  symptoms: { question: string; answer: string; key: string; source: string | null; transcript: string | null }[];
+  symptoms: { question: string; answer: string; key: string; source: string | null; transcript: string | null;
+    question_label?: string; answer_label?: string | null }[];
   uncertain: boolean; why_alerted: string | null; stop_reason: string | null;
   medical_context: { type: string; item: string }[] | null;
   location: { latitude: number; longitude: number; map_url: string } | null;

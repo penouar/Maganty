@@ -166,8 +166,11 @@ async def test_respects_the_90_second_limit():
 
 def test_build_model_without_key_is_the_mock(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    from app.agent.rich_mock import RichMockModel
     s = get_settings().model_copy(update={"model_provider": "anthropic", "anthropic_api_key": ""})
-    assert isinstance(build_model(s), MockModel)
+    assert isinstance(build_model(s), RichMockModel)  # no key: the offline rule-based mock, never a paid call
+    assert isinstance(build_model(get_settings().model_copy(update={"model_provider": "mock"})), RichMockModel)
+    assert isinstance(build_model(get_settings().model_copy(update={"model_provider": "scripted"})), MockModel)
 
 
 def test_injection_text_counts_as_unclear():

@@ -34,7 +34,9 @@ function whyBullets(d: CaregiverAlert, t: (k: Key, v?: Record<string, string | n
   d.symptoms.forEach((s) => {
     const k = (map[s.key] || "") + s.answer;
     const known = map[s.key] && t(k as Key) !== k;
-    out.push(known ? t(k as Key) : `“${s.transcript || s.answer}”`);
+    if (known) out.push(t(k as Key));
+    else if (s.question_label && s.answer_label && s.source !== "voice") out.push(`${s.question_label} ${s.answer_label}`);
+    else out.push(`“${s.transcript || s.answer}”`);
   });
   if (d.stop_reason === "no_answer") out.push(t("wNoAns", { p }));
   if (d.uncertain) out.push(t("wUnsure"));
@@ -244,7 +246,14 @@ function PatientsHome({ patients, invites, onInvites, onChanged }: { patients: C
   const r = p.latest_reading, oddR = r && !p.paused && (r.heart_rate > 120 || r.heart_rate < 40 || r.oxygen < 92);
   return (
     <>
-      {patients.length > 1 && (
+      {patients.length > 4 ? (
+        <div className="field">
+          <label htmlFor="cg-pick">{t("switchPatient")}</label>
+          <select id="cg-pick" className="input" value={p.user_id} onChange={(e) => choose(Number(e.target.value))}>
+            {patients.map((x) => <option key={x.user_id} value={x.user_id}>{x.name}</option>)}
+          </select>
+        </div>
+      ) : patients.length > 1 && (
         <div className="switcher" role="tablist" aria-label={t("switchPatient")}>
           {patients.map((x) => (
             <button key={x.user_id} type="button" role="tab" aria-selected={x.user_id === p.user_id}

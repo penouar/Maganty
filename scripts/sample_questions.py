@@ -5,7 +5,7 @@ earlier questions and answers in that language, medical plan, time of day) and a
 question - through the same adapter, validation and retry the app uses. Output: a CSV (opens in Excel) and a
 Markdown file with the context, the question, its choices, and empty reviewer columns.
 
-  python scripts/sample_questions.py --provider mock            # free plumbing check
+  python scripts/sample_questions.py --provider mock            # free: 30 per language from the mock's question bank
   python scripts/sample_questions.py                            # 30 per language with claude-sonnet-5-5
   python scripts/sample_questions.py --per-language 10 --model claude-haiku-5-5
 
@@ -60,7 +60,59 @@ def make_contexts(lang: str, n: int, seed: int):
     return out
 
 
+def export_bank(args) -> int:
+    """The rule-based mock asks questions from the bank (app/agent/question_bank.py): export N of them per language,
+    spread over every topic (round robin, seeded), with an English reference, for a native speaker to review."""
+    from app.agent import question_bank as qb
+    langs = [lang.strip() for lang in args.languages.split(",") if lang.strip()]
+    rnd = random.Random(args.seed)
+    by_topic: dict[str, list] = {}
+    for q in qb.BANK:
+        for p in range(len(q.text["en"])):
+            by_topic.setdefault(q.topic, []).append((q, p))
+    for items in by_topic.values():
+        rnd.shuffle(items)
+    picked, topics = [], sorted(by_topic)
+    while len(picked) < args.per_language and any(by_topic.values()):
+        for t in topics:
+            if by_topic[t] and len(picked) < args.per_language:
+                picked.append(by_topic[t].pop())
+    rows = []
+    for lang in langs:
+        for i, (q, p) in enumerate(picked, 1):
+            text = q.text[lang][p]
+            rows.append({
+                "id": f"{lang}-{i:02d}", "language": lang, "topic": q.topic, "safety": q.safety, "key": qb.make_key(q.qid, p),
+                "question": text, "english_reference": q.text["en"][p], "words": len(text.split()),
+                "choices": " | ".join(lab.get(lang) or lab["en"] for _, lab in qb.CHOICE_SETS[q.choices]),
+                "review_natural_wording (yes/no)": "", "review_clear_for_older_adults (yes/no)": "",
+                "review_suggested_rewrite": "", "review_comment": "",
+            })
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    stamp = f"{datetime.now():%Y%m%d-%H%M%S}-bank"
+    csv_path, md_path = out / f"questions-{stamp}.csv", out / f"questions-{stamp}.md"
+    with open(csv_path, "w", newline="", encoding="utf-8-sig") as fh:  # BOM so Excel shows Arabic correctly
+        w = csv.DictWriter(fh, fieldnames=list(rows[0].keys()))
+        w.writeheader()
+        w.writerows(rows)
+    md = [f"# Mock-model questions for native-speaker review - {stamp}",
+          "Darija (Arabic script) and Arabic are first drafts. Please check: natural wording? clear for older adults? "
+          "Suggest a rewrite when needed. Every question must stay under 15 words.\n"]
+    for lang in langs:
+        md.append(f"\n## {lang}\n\n| # | Topic | Question | English reference | Choices | Words |\n|---|---|---|---|---|---|")
+        for r in (r for r in rows if r["language"] == lang):
+            md.append(f"| {r['id']} | {r['topic']} | {r['question']} | {r['english_reference']} | "
+                      f"{r['choices'].replace(' | ', ' / ')} | {r['words']} |")
+    md_path.write_text("\n".join(md), encoding="utf-8")
+    print(f"{len(picked)} questions x {len(langs)} languages from the bank ({len(qb.BANK)} questions, "
+          f"{len(by_topic)} topics).\nSaved for review:\n  {csv_path}\n  {md_path}")
+    return 0
+
+
 async def main(args) -> int:
+    if args.provider in ("mock", "bank"):
+        return export_bank(args)
     from app.agent.model_interface import AnthropicModel, MockModel, model_payload
     from app.config import get_settings
 
@@ -152,9 +204,10 @@ async def main(args) -> int:
 def parse(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--per-language", type=int, default=30)
-    p.add_argument("--languages", default="darija,fr,en")
+    p.add_argument("--languages", default="darija,ar,fr,en")
     p.add_argument("--model", default="claude-sonnet-5-5")
-    p.add_argument("--provider", choices=["anthropic", "mock"], default="anthropic")
+    p.add_argument("--provider", choices=["anthropic", "mock", "bank"], default="anthropic",
+                   help="mock / bank = export the rule-based model's question bank (offline, free)")
     p.add_argument("--seed", type=int, default=7, help="same seed = same contexts (compare models fairly)")
     p.add_argument("--concurrency", type=int, default=4)
     p.add_argument("--out", default=str(ROOT / "reports"))

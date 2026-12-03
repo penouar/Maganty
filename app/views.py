@@ -106,8 +106,8 @@ async def patient_state(session: AsyncSession, user: User) -> dict:
                              if alert.deadline_at else None),
             "question": ({"qa_id": q.qa_id,
                           # catalog questions are re-translated so a language change applies mid check-in
-                          "text": i18n.question_text(q.key, lang) if q.key in i18n.QUESTIONS else q.question,
-                          "choices": (i18n.question_choices(q.key, lang) if q.key in i18n.QUESTIONS
+                          "text": i18n.question_text(q.key, lang) if i18n.is_catalog(q.key) else q.question,
+                          "choices": (i18n.question_choices(q.key, lang) if i18n.is_catalog(q.key)
                                       else json.loads(q.choices or "[]")),
                           "number": len(alert.questions)} if q and alert.state == AlertState.asking else None),
             "answers_recorded": len(answered),
@@ -133,6 +133,8 @@ def next_step_text(alert: Alert, patient: User) -> str:
 async def caregiver_alert_view(session: AsyncSession, alert: Alert, caregiver_id: int) -> dict:
     patient = alert.patient
     setting = await session.get(PatientSetting, patient.user_id)
+    viewer = await session.get(User, caregiver_id)
+    cg_lang = viewer.language if viewer else "en"
     plan = (await session.execute(select(MedicalPlan).where(MedicalPlan.user_id == patient.user_id))).scalars().all()
     r = alert.trigger_reading
     # both the patient's global switch AND this caregiver's own permission must allow it
@@ -151,8 +153,11 @@ async def caregiver_alert_view(session: AsyncSession, alert: Alert, caregiver_id
         "preview": f"{patient.name}: {'emergency escalation started' if alert.outcome == Outcome.emergency else 'may need assistance'} "
                    f"- {r.heart_rate} bpm, oxygen {r.oxygen}%",
         "readings": {"heart_rate": r.heart_rate, "oxygen": r.oxygen},
+        # in the CAREGIVER's language: the question as asked and the answer label (phase E: bank questions)
         "symptoms": [{"question": q.question, "answer": q.answer, "key": q.key, "source": q.answer_source,
-                      "transcript": q.transcript} for q in alert.questions if q.answer],
+                      "transcript": q.transcript,
+                      "question_label": i18n.question_text(q.key, cg_lang) if i18n.is_catalog(q.key) else q.question,
+                      "answer_label": i18n.answer_label(q.key, q.answer, cg_lang)} for q in alert.questions if q.answer],
         "uncertain": alert.uncertain,
         "why_alerted": alert.reason,
         "stop_reason": alert.stop_reason.value if alert.stop_reason else None,

@@ -89,6 +89,8 @@ async def build_facts(session: AsyncSession, alert: Alert, lang: str, questions_
         medicine_taken_today=None,   # phase 4: reminders / adherence log
         appointment_attended=None,   # phase 4: appointments
         seconds_left=max(0, int(s.max_check_in_seconds - elapsed)),
+        seed=alert.alert_id,
+        patient_seed=alert.user_id,
     )
 
 
