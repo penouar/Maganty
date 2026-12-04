@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Maganty · Watch</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Noto+Sans+Arabic:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="devices.css">
+</head>
+<body class="devices">
+<nav class="pbar" id="langBar" aria-label="Language">
+  <button type="button" data-l="en">English</button><button type="button" data-l="fr">Français</button><button type="button" data-l="darija">الدارجة</button>
+</nav>
+<section id="loginView" class="auth" hidden style="width:100%;margin-top:0">
+  <form id="loginForm" class="card card-lg stack" novalidate style="border-radius:24px">
+    <h1>Watch · Aalia</h1>
+    <div class="field"><label for="em">Email</label><input id="em" class="input" type="email" autocomplete="username" value="aalia@maganty.demo"></div>
+    <div class="field"><label for="pw">Password</label><input id="pw" class="input" type="password" autocomplete="current-password" value="demo1234"></div>
+    <div id="loginErr" class="banner banner-error" role="alert" hidden></div>
+    <button id="loginBtn" class="btn btn-primary btn-lg btn-block" type="submit">Sign in</button>
+  </form>
+</section>
+<div id="app" hidden style="display:contents">
+  <div class="dev watch" id="w" aria-live="polite"></div>
+  <form id="readingPanel" class="panel" novalidate>
+    <div class="field"><label for="hr" id="lHr"></label><input id="hr" class="input" type="number" inputmode="numeric" min="20" max="250" placeholder="130"></div>
+    <div class="field"><label for="sp" id="lOx"></label><input id="sp" class="input" type="number" inputmode="numeric" min="50" max="100" value="97"></div>
+    <button type="submit" class="send" id="bSend"></button>
+    <span id="formErr" class="field-error" hidden></span>
+    <span class="hint" id="lHint"></span>
+  </form>
+  <div class="panel msgs" id="msgPanel" aria-live="polite"></div>
+</div>
+<script src="common.js"></script>
+<script src="devices.js"></script>
+<script>
+Patient.attach(w,'watch');
+function chrome(){
+  langBar.querySelectorAll('[data-l]').forEach(b=>{ b.classList.toggle('on',b.dataset.l===UI.lang); b.setAttribute('aria-pressed',b.dataset.l===UI.lang); });
+  lHr.textContent=tr('hr'); lOx.textContent=tr('ox'); bSend.textContent=tr('send'); lHint.textContent=tr('hint');
+}
+langBar.onclick=async e=>{ const l=e.target.dataset.l; if(!l) return; setLang(l); chrome(); w._html=null; Patient.render();
+  try{ await api('/me/settings',{method:'PUT',body:{language:l}},PK); }catch(err){} };
+readingPanel.onsubmit=e=>{
+  e.preventDefault();
+  const h=+hr.value, o=+sp.value;
+  const bad=!hr.value||h<20||h>250?[hr,tr('errHr')]:!sp.value||o<50||o>100?[sp,tr('errOx')]:null;
+  [hr,sp].forEach(i=>i.removeAttribute('aria-invalid'));
+  if(bad){ showFieldError(bad[0],formErr,bad[1]); bad[0].focus(); return; }
+  formErr.hidden=true;
+  withBusy(bSend,async()=>{
+    try{ const r=await sendReading(h,o); if(r.paused) toast(tr('pausedToast'),'warn'); else if(!r.triggered) toast(tr('normal',{h,o}),'ok',3500); await Patient.poll(); }
+    catch(err){ if(err.message!=='offline') toast(err.message,'error'); }
+  });
+};
+loginForm.onsubmit=async e=>{
+  e.preventDefault(); loginErr.hidden=true;
+  await withBusy(loginBtn,async()=>{
+    try{ await login(em.value.trim(),pw.value,PK,'patient'); init(); }
+    catch(err){ loginErr.innerHTML='<span class="ico" aria-hidden="true">✕</span><span>'+esc(err.message)+'</span>'; loginErr.hidden=false; }
+  });
+};
+async function loadMsgs(){ if(!store(PK)) return; try{ const h=msgsHtml(await api('/simulator/outbox',{},PK)); if(msgPanel._h!==h){ msgPanel.innerHTML=h; msgPanel._h=h; } }catch(e){} }
+Patient.onAuth=()=>init();
+function init(){ const a=!!store(PK); loginView.hidden=a; app.hidden=!a; if(a){ Patient.poll(); loadMsgs(); } }
+chrome(); init(); setInterval(()=>Patient.poll(),1000); setInterval(loadMsgs,2000);
+</script>
+</body>
+</html>

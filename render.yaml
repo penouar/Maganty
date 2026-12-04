@@ -17,12 +17,13 @@ services:
         value: "true"
       - key: MODEL_PROVIDER
         value: mock
-      # Staging: demo accounts + developer tools (/dev watch simulator, skip waiting, reset).
-      # For a clean production instance set APP_ENV=production (dev tools and demo-account buttons are then off).
-      - key: APP_ENV
-        value: staging
-      - key: DEV_TOOLS
+      # Classroom mode: simulated providers; global reset and outbox disabled.
+      - key: SIMULATE_PROVIDERS
         value: "true"
+      - key: ENABLE_GLOBAL_DEMO_TOOLS
+        value: "false"
+      - key: ALLOW_REAL_EMERGENCY_CALLS
+        value: "false"
 
 databases:
   - name: maganty-db

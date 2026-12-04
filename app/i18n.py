@@ -1,7 +1,7 @@
-"""Patient-facing text (NFR5): Darija (Arabic script, the default), Arabic (MSA), French, English.
-NOTE: the Darija and Arabic strings are a first draft and need review by a native speaker."""
+"""Patient-facing text. Darija (Arabic script) is the default; fr/en for NFR5.
+NOTE: the Darija strings are a first draft and need review by a native speaker."""
 
-LANGS = ("darija", "ar", "fr", "en")
+LANGS = ("darija", "fr", "en")
 
 # Question catalog used by the mock model (a real LLM may write its own text).
 QUESTIONS: dict[str, dict] = {
@@ -63,15 +63,15 @@ MESSAGES: dict[str, dict[str, str]] = {
     "idle_careful": {"darija": "انتبه، قراءة غير عادية", "fr": "Attention, mesure inhabituelle", "en": "Careful, unusual reading"},
     "recorded": {"darija": "تسجل الجواب ✓", "fr": "Réponse enregistrée ✓", "en": "Answer recorded ✓"},
     "false_alarm": {
-        "darija": "كلشي مزيان. ما غنخبرو حتى واحد.",
-        "fr": "Tout va bien. Je ne préviens personne.",
-        "en": "You are fine. I am not notifying anyone.",
+        "darija": "سالينا التحقق. كمل المراقبة. ما تخبر حتى واحد.",
+        "fr": "Vérification terminée. Continuez la surveillance. Aucun proche prévenu.",
+        "en": "Check-in complete. Continue monitoring. No caregiver was notified.",
     },
     "stopped": {"darija": "تحبس الفحص. شكرا.", "fr": "Vérification arrêtée. Merci.", "en": "Check-in stopped. Thank you."},
     "need_doctor": {
         "darija": "ما كاين والو مستعجل. المرة الجاية سير عند الطبيب.",
-        "fr": "Rien d'urgent. La prochaine fois, consultez votre médecin.",
-        "en": "Nothing urgent. Next time, please visit your doctor.",
+        "fr": "Consultez votre médecin au sujet de cette mesure. Demandez une aide urgente si les symptômes empirent.",
+        "en": "Arrange a medical consultation about this reading. Seek urgent help if symptoms worsen.",
     },
     "ask_caregiver": {
         "darija": "واش نخبرو الأشخاص اللي كيتقلقو عليك؟",
@@ -114,9 +114,9 @@ MESSAGES: dict[str, dict[str, str]] = {
         "en": "Call placed. This does not confirm that help is on the way.",
     },
     "call_failed": {
-        "darija": "ما قدرناش نتصلو بالإسعاف. المقربين ديالك توصلو بتنبيه فالتطبيق.",
-        "fr": "Appel impossible. Vos proches ont reçu une alerte dans l'application.",
-        "en": "Could not place the call. Your caregivers have been alerted in the app.",
+        "darija": "ما قدرناش نتصلو. صيفطنا SMS للمقربين.",
+        "fr": "Appel impossible. SMS envoyé à vos proches.",
+        "en": "Could not place the call. SMS sent to your contacts.",
     },
     "no_answer": {
         "darija": "ما جاوبتيش، كنتعاملو معاها كحالة استعجال.",
@@ -132,16 +132,6 @@ MESSAGES: dict[str, dict[str, str]] = {
         "darija": "ما كاين حتى واحد مسجل باش نخبروه. عيط للإسعاف (15) بوحدك.",
         "fr": "Aucun proche ni consentement d'urgence configuré. Appelez le 15 vous-même.",
         "en": "No emergency consent or caregivers are set up. Please call 15 yourself.",
-    },
-    "emergency_no_call": {
-        "darija": "خبرنا المقربين ديالك فالتطبيق. ما عيطناش للإسعاف حيت ما وافقتيش على الاتصال. إلا حتاجيتي، عيط للـ15 بوحدك.",
-        "fr": "Vos proches ont été alertés dans l'application. Le 15 n'a pas été appelé car vous ne l'avez pas autorisé. Si besoin, appelez le 15 vous-même.",
-        "en": "Your caregivers were alerted in the app. 15 was not called because you did not allow it. If you need help, call 15 yourself.",
-    },
-    "no_one_reached": {
-        "darija": "ما قدرنا نوصلو لحتى واحد، والاتصال بالإسعاف ماشي مفعّل. عيط للـ15 بوحدك.",
-        "fr": "Personne n'a pu être prévenu et l'appel au 15 est désactivé. Appelez le 15 vous-même.",
-        "en": "Nobody could be reached and the emergency call is turned off. Please call 15 yourself.",
     },
     "unsure": {
         "darija": "ما متأكدش. كنفضل نخبرو المقربين.",
@@ -196,72 +186,10 @@ def t(key: str, lang: str) -> str:
     return d.get(lang) or d["en"]
 
 
-def is_catalog(key: str | None) -> bool:
-    """A question the app can re-render in any language (classic catalog or the phase E bank)."""
-    from .agent import question_bank
-    return bool(key) and (key in QUESTIONS or question_bank.parse_key(key) is not None)
-
-
 def question_text(key: str, lang: str) -> str:
-    from .agent import question_bank
-    if question_bank.parse_key(key):
-        return question_bank.text(key, lang)
     q = QUESTIONS[key]["text"]
     return q.get(lang) or q["en"]
 
 
 def question_choices(key: str, lang: str) -> list[dict]:
-    from .agent import question_bank
-    if question_bank.parse_key(key):
-        return question_bank.choices(key, lang)
     return [{"value": v, "label": lab.get(lang) or lab["en"]} for v, lab in QUESTIONS[key]["choices"]]
-
-
-def answer_label(key: str, value: str | None, lang: str) -> str | None:
-    """The label of a tapped answer in `lang` (free text is returned as typed / spoken)."""
-    if not value or not is_catalog(key):
-        return value
-    return next((c["label"] for c in question_choices(key, lang) if c["value"] == value), value)
-
-
-# ---------------------------------------------------------------------------- Arabic (Modern Standard Arabic)
-_AR_QUESTIONS = {
-    "how_feel": ("كيف تشعر الآن؟", {"fine": "أنا بخير", "chest": "انزعاج في الصدر", "dizzy": "دوخة",
-                                     "not_sure": "لست متأكدًا", "cant_breathe": "لا أستطيع التنفس", "need_help": "أحتاج إلى مساعدة"}),
-    "exertion": ("هل بذلت مجهودًا للتو؟ (رياضة، درج...)", {"yes": "نعم", "no": "لا", "not_sure": "لست متأكدًا"}),
-    "persists_at_rest": ("هل يستمر هذا الإحساس وأنت مرتاح؟", {"yes": "نعم", "no": "لا", "not_sure": "لست متأكدًا"}),
-    "medicine": ("هل تناولت دواءك اليوم؟", {"yes": "نعم", "no": "لا", "not_sure": "لست متأكدًا"}),
-}
-_AR_MESSAGES = {
-    "idle_ok": "كل شيء على ما يرام", "idle_careful": "انتبه، قراءة غير عادية", "recorded": "تم تسجيل الإجابة ✓",
-    "false_alarm": "أنت بخير. لن أخبر أحدًا.", "stopped": "توقف الفحص. شكرًا.",
-    "need_doctor": "لا شيء عاجل. في المرة القادمة، يرجى زيارة طبيبك.",
-    "ask_caregiver": "هل أخبر الأشخاص الذين يعتنون بك؟",
-    "declined": "حسنًا، لن أخبر أحدًا. اضغط مرة أخرى إذا احتجت إلى مساعدة.",
-    "emergency_cancel": "سأتصل بالإسعاف خلال ثوانٍ. هل تريد الإلغاء؟",
-    "cancelled": "تم الإلغاء. سُجّل كإنذار خاطئ.",
-    "waiting_caregiver": "تم إرسال التنبيه. ننتظر تأكيد أحد المقربين.",
-    "caregiver_confirmed": "أحد المقربين استلم التنبيه.",
-    "calling": "جارٍ الاتصال بالإسعاف (15). حافظ على هدوئك.",
-    "call_placed": "تم الاتصال. هذا لا يؤكد أن المساعدة في الطريق.",
-    "call_failed": "تعذّر الاتصال. تم تنبيه المقربين منك في التطبيق.",
-    "no_answer": "لا توجد إجابة: أتعامل مع هذا كحالة طارئة.",
-    "limit": "لم أستطع إكمال الفحص. سأخبر المقربين منك.",
-    "emergency_no_call": "تم تنبيه المقربين منك في التطبيق. لم نتصل بالرقم 15 لأنك لم توافق على ذلك. إذا احتجت المساعدة، اتصل بالرقم 15 بنفسك.",
-    "no_one_reached": "تعذّر الوصول إلى أي أحد، والاتصال بالطوارئ غير مفعّل. يرجى الاتصال بالرقم 15 بنفسك.",
-    "no_setup": "لا توجد موافقة على الاتصال بالطوارئ ولا مقربون. يرجى الاتصال بالرقم 15 بنفسك.",
-    "unsure": "لست متأكدًا. من باب الحيطة، سأخبر المقربين منك.",
-}
-_AR_ACTIONS = {
-    "pending": "قيد الانتظار", "sent": "أُرسل (لم يُؤكَّد الوصول)", "delivered": "وصل (لم يُقرأ بعد)",
-    "seen": "قُرئ (لم يُؤكَّد بعد)", "acknowledged": "أكّده أحد المقربين", "declined": "مرفوض", "cancelled": "أُلغي",
-    "failed": "فشل", "call_sent": "تم الاتصال (لا يؤكد أن الإسعاف في الطريق)", "call_failed": "فشل الاتصال بعد عدة محاولات",
-}
-for _k, (_text, _choices) in _AR_QUESTIONS.items():
-    QUESTIONS[_k]["text"]["ar"] = _text
-    for _v, _lab in QUESTIONS[_k]["choices"]:
-        _lab["ar"] = _choices[_v]
-for _k, _v in _AR_MESSAGES.items():
-    MESSAGES[_k]["ar"] = _v
-for _k, _v in _AR_ACTIONS.items():
-    ACTION_LABELS[_k]["ar"] = _v

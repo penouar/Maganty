@@ -4,6 +4,7 @@ Design note: the loop is a persisted state machine, not a long-running coroutine
 wait (15 s for an answer, 10 s cancel window, 2 min for a caregiver) is a `deadline_at` on
 the alert, and `tick()` handles whatever is due. A restart of the API loses nothing."""
 import json
+import asyncio
 import logging
 from datetime import timedelta
 
@@ -11,16 +12,16 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from .. import links, clock, i18n, notify, voice
+from .. import clock, i18n
 from ..config import get_settings
 from ..models import (
     Action, ActionStatus, Alert, AlertState, ApprovalDecision, ApprovalMethod, CaregiverLink, CaregiverReply,
-    ModelCall, Outcome, PatientSetting, Reading, ReplyKind, StopReason, Tool, User,
+    Notification, Outcome, PatientSetting, Reading, ReplyKind, StopReason, Tool, User,
 )
+from ..providers import SimulatedProvider, get_provider
 from . import gate, guardrails, tools
 from .model_interface import AgentModel, build_model
 
-log = logging.getLogger("maganty")
 _model: AgentModel | None = None
 
 
@@ -47,18 +48,8 @@ def _alert_query():
         selectinload(Alert.trigger_reading), selectinload(Alert.patient))
 
 
-async def load_alert(session: AsyncSession, alert_id: int, *, lock: bool = False, skip_locked: bool = False) -> Alert | None:
-    """lock=True: SELECT ... FOR UPDATE on the alert row (PostgreSQL; a no-op on SQLite), so two requests or two
-    workers can never change the same alert at the same time (double tap, two tabs, a second scheduler)."""
-    q = _alert_query().where(Alert.alert_id == alert_id)
-    if lock:
-        q = q.with_for_update(of=Alert, skip_locked=skip_locked)
-    return (await session.execute(q)).scalar_one_or_none()
-
-
-async def lock_patient(session: AsyncSession, user_id: int) -> None:
-    """Serialise "start a check-in" per patient (two readings / taps at once must not open two alerts)."""
-    await session.execute(select(PatientSetting.patient_id).where(PatientSetting.patient_id == user_id).with_for_update())
+async def load_alert(session: AsyncSession, alert_id: int) -> Alert | None:
+    return (await session.execute(_alert_query().where(Alert.alert_id == alert_id))).scalar_one_or_none()
 
 
 async def active_alert_for(session: AsyncSession, user_id: int) -> Alert | None:
@@ -81,7 +72,6 @@ def _msg(alert: Alert, key: str, lang: str, *extra: str) -> str:
 # ---------------------------------------------------------------------------
 async def start_check_in(session: AsyncSession, patient: User, reading: Reading, source: str = "watch") -> Alert | None:
     s = get_settings()
-    await lock_patient(session, patient.user_id)
     existing = await active_alert_for(session, patient.user_id)
     if existing:
         return existing
@@ -121,8 +111,14 @@ async def advance(session: AsyncSession, alert: Alert) -> None:
 
     facts = await tools.build_facts(session, alert, lang, questions_left=s.max_questions - asked)
     alert.step_count += 1
-    reply = await get_model().next(facts)
-    _log_model_calls(session, alert, asked + 1, reply)
+    try:
+        reply = await asyncio.wait_for(get_model().next(facts), timeout=5)
+    except Exception:
+        logging.getLogger("maganty").exception("Assessment unavailable; requesting caregiver support")
+        await _finalize(session, alert, lang, Outcome.notify_caregiver, uncertain=True,
+                        reason="Assessment was unavailable. A caregiver should check on you.",
+                        stop_reason=StopReason.limit)
+        return
 
     if reply.kind == "question" and not (reply.key or reply.text):
         reply = None  # malformed reply -> treat as a limit
@@ -138,7 +134,6 @@ async def advance(session: AsyncSession, alert: Alert) -> None:
         alert.deadline_at = min(clock.now() + timedelta(seconds=s.answer_timeout_seconds),
                                 clock.aware(alert.time) + timedelta(seconds=s.max_check_in_seconds))
         alert.patient_message = None
-        alert.speaking_since, alert.paused_remaining_ms = None, None
         await session.flush()
         return
 
@@ -151,10 +146,7 @@ async def patient_sos(session: AsyncSession, patient: User, reading: Reading) ->
     The 10 s cancel window still applies, so a mis-tap can be undone."""
     lang = await _lang(session, patient.user_id)
     reason = "Patient pressed the emergency button."
-    await lock_patient(session, patient.user_id)
     alert = await active_alert_for(session, patient.user_id)
-    if alert is not None:
-        alert = await load_alert(session, alert.alert_id, lock=True)
     if alert is None:
         alert = Alert(user_id=patient.user_id, trigger_reading_id=reading.reading_id, trigger_source="sos",
                       state=AlertState.asking, time=clock.now(), latitude=reading.latitude, longitude=reading.longitude)
@@ -176,20 +168,6 @@ async def patient_sos(session: AsyncSession, patient: User, reading: Reading) ->
     return alert
 
 
-def _log_model_calls(session: AsyncSession, alert: Alert, step: int, reply) -> None:
-    """Audit every model call (inputs, output, validity, latency)."""
-    for i, c in enumerate(reply.calls):
-        last = i == len(reply.calls) - 1
-        session.add(ModelCall(
-            alert_id=alert.alert_id, step=step, attempt=c.get("attempt", i + 1), provider=c["provider"], model=c["model"],
-            request=json.dumps(c.get("request"), ensure_ascii=False, default=str) if c.get("request") is not None else None,
-            response=json.dumps(c.get("response"), ensure_ascii=False, default=str) if c.get("response") is not None else None,
-            kind=reply.kind if (last and c.get("valid")) else None, valid=bool(c.get("valid")), error=c.get("error"),
-            latency_ms=c.get("latency_ms"), input_tokens=c.get("input_tokens"), output_tokens=c.get("output_tokens"),
-            stop_reason=c.get("stop_reason"), served_model=c.get("served_model"), created_at=clock.now()))
-    alert.step_count += max(0, len(reply.calls) - 1)  # retries count towards the 20-step limit
-
-
 def _has_pending_question(alert: Alert) -> bool:
     return any(q.answer is None for q in alert.questions)
 
@@ -198,63 +176,13 @@ def _pending(alert: Alert):
     return next((q for q in alert.questions if q.answer is None), None)
 
 
-def resolve_answer(raw: str, source: str, confidence: float | None, choices: list[dict]) -> str:
-    """What gets stored as the answer. Emergency words always win (checked on the raw text); a spoken answer that is
-    unclear (low confidence, no clear choice, a negated reassurance) becomes "not_sure" - never reassurance."""
-    raw = " ".join(raw.split())[:500]
-    if source == "tap" or guardrails.is_emergency_answer(raw):
-        return raw
-    if source == "voice" and confidence is not None and confidence < get_settings().voice_min_confidence:
-        return "not_sure"
-    mapped = voice.match_choice(raw, choices)
-    if mapped:
-        return mapped
-    return "not_sure" if source == "voice" else raw  # typed free text is kept for the model to read
-
-
-def _end_pause(alert: Alert, now) -> None:
-    """Stop a speaking pause: count the time used (capped) and restart the countdown where it was."""
-    if alert.speaking_since is None:
-        return
-    budget_ms = get_settings().speech_pause_max_seconds * 1000 - (alert.speech_pause_used_ms or 0)
-    used = int((now - clock.aware(alert.speaking_since)).total_seconds() * 1000)
-    alert.speech_pause_used_ms = (alert.speech_pause_used_ms or 0) + max(0, min(used, budget_ms))
-    if alert.state == AlertState.asking and alert.paused_remaining_ms is not None:
-        resume = alert.paused_remaining_ms - max(0, used - budget_ms)  # time spoken beyond the budget was not paused
-        alert.deadline_at = now + timedelta(milliseconds=max(0, resume))
-    alert.speaking_since, alert.paused_remaining_ms = None, None
-
-
-async def set_speaking(session: AsyncSession, alert: Alert, active: bool) -> Alert:
-    """Phase 2: the 15 s no-answer countdown pauses ONLY while the patient is speaking (incl. the short
-    tap-to-correct window), at most speech_pause_max_seconds per check-in. The deadline set here already includes
-    the whole remaining budget, so if the app never says "stopped", the countdown still fires at the cap."""
-    now = clock.now()
-    if alert.state != AlertState.asking or not _has_pending_question(alert):
-        raise ValueError("there is no question to answer")
-    if active and alert.speaking_since is None:
-        budget_ms = get_settings().speech_pause_max_seconds * 1000 - (alert.speech_pause_used_ms or 0)
-        if budget_ms > 0 and alert.deadline_at is not None:
-            remaining = max(0, int((clock.aware(alert.deadline_at) - now).total_seconds() * 1000))
-            alert.speaking_since, alert.paused_remaining_ms = now, remaining
-            alert.deadline_at = now + timedelta(milliseconds=remaining + budget_ms)
-    elif not active:
-        _end_pause(alert, now)
-    await session.commit()
-    return alert
-
-
-async def submit_answer(session: AsyncSession, alert: Alert, qa_id: int, answer: str,
-                        source: str = "tap", confidence: float | None = None) -> Alert:
+async def submit_answer(session: AsyncSession, alert: Alert, qa_id: int, answer: str) -> Alert:
     if alert.state != AlertState.asking:
         raise ValueError("this check-in is not waiting for an answer")
     qa = _pending(alert)
     if qa is None or qa.qa_id != qa_id:
         raise ValueError("that question is not the current one")
-    _end_pause(alert, clock.now())
-    qa.answer = resolve_answer(answer, source, confidence, json.loads(qa.choices or "[]"))
-    qa.answer_source, qa.confidence = source, confidence
-    qa.transcript = " ".join(answer.split())[:500] if source == "voice" else None
+    qa.answer = answer.strip()[:500]
     qa.answered_at = clock.now()
     lang = await _lang(session, alert.user_id)
     # FR2: "I cannot breathe / need help" stops the questions immediately -> emergency
@@ -328,14 +256,13 @@ async def _begin_emergency(session: AsyncSession, alert: Alert, lang: str, *, un
     """Emergency: place_call (consent given at setup) + caregiver alert, after a 10 s cancel window."""
     s = get_settings()
     setting = await session.get(PatientSetting, alert.user_id)
-    has_caregivers = bool(await links.accepted_caregivers(session, alert.user_id))  # accepted links only
-    consent = bool(setting and setting.call_consent)
+    has_caregivers = bool((await session.execute(
+        select(CaregiverLink).where(CaregiverLink.patient_id == alert.user_id).limit(1))).scalar_one_or_none())
     wants: list[Tool] = []
-    if consent:
+    if setting and setting.call_consent:
         wants.append(Tool.place_call)
-    # In an escalation the caregivers were already alerted and the call is the next step - do not alert them twice.
-    # Without call consent there is no call: the only escalation left is an EMERGENCY-priority alert to the caregivers.
-    if has_caregivers and (not escalated or not consent):
+    # in an escalation the caregivers were already alerted - do not alert them twice
+    if has_caregivers and not escalated:
         wants.append(Tool.send_caregiver_alert)
     alert.outcome = Outcome.emergency
     alert.escalated = alert.escalated or escalated
@@ -379,8 +306,6 @@ async def answer_caregiver_approval(session: AsyncSession, alert: Alert, yes: bo
 async def _send_alert_action(session, alert: Alert, action: Action, lang: str, *, emergency: bool):
     s = get_settings()
     sent = await tools.send_caregiver_alert(session, alert, action, emergency=emergency)
-    if emergency:
-        return sent
     if not emergency:
         if sent == 0:  # nobody could be notified -> cannot wait for a confirmation, escalate
             alert.reason = (alert.reason or "") + " Notification could not be sent."
@@ -409,13 +334,12 @@ async def _run_emergency_actions(session: AsyncSession, alert: Alert, lang: str)
     s = get_settings()
     for act in _pending_actions(alert):
         await gate.record(session, act, ApprovalMethod.setup_consent_cancel_window, ApprovalDecision.yes)
-    notified = 0
     for act in alert.actions:
         if act.tool == Tool.send_caregiver_alert and act.status == ActionStatus.pending and act.approval is not None:
-            notified += await _send_alert_action(session, alert, act, lang, emergency=True) or 0
+            await _send_alert_action(session, alert, act, lang, emergency=True)
     call = next((a for a in alert.actions if a.tool == Tool.place_call and a.status == ActionStatus.pending), None)
-    if call is None:  # no call consent: the caregivers' in-app alert is all there is - say so plainly
-        alert.patient_message = i18n.t("emergency_no_call" if notified else "no_one_reached", lang)
+    if call is None:
+        alert.patient_message = i18n.t("waiting_caregiver", lang)
         _close(alert)
         return
     alert.state = AlertState.calling
@@ -432,50 +356,55 @@ async def _try_call(session, alert: Alert, call: Action, lang: str):
     elif call.attempts >= s.call_max_tries:
         call.status = ActionStatus.failed
         call.next_attempt_at = None
-        await _call_failed_fallback(session, alert)  # NFR2: tell every caregiver the call failed
+        await _sms_fallback(session, alert)  # NFR2: SMS with the location if the call fails
         alert.patient_message = i18n.t("call_failed", lang)
         _close(alert)
     else:
         alert.deadline_at = call.next_attempt_at
 
 
-async def _call_failed_fallback(session, alert: Alert):
-    """NFR2: the emergency call failed after every try -> high-priority in-app notification to all caregivers."""
-    await notify.notify_call_failed(session, alert)
+async def _sms_fallback(session, alert: Alert):
+    provider = get_provider()
+    setting = await session.get(PatientSetting, alert.user_id)
+    loc = f" Location: {tools._maps_link(alert.latitude, alert.longitude)}" if (
+        setting and setting.share_location and alert.latitude is not None) else ""
+    body = f"MAGANTY: the emergency call for {alert.patient.name} FAILED after several tries. Please call 15 now.{loc}"
+    for cg in await tools._caregivers(session, alert.user_id):
+        await provider.send_message(cg.phone, body)
 
 
 # ---------------------------------------------------------------------------
 # caregiver feedback (delivery != seen != acknowledged)
 # ---------------------------------------------------------------------------
 def refresh_status(action: Action):
-    """Action status = the best state CONFIRMED by a caregiver's app (never assumed)."""
     if action.tool != Tool.send_caregiver_alert or action.status in (
             ActionStatus.pending, ActionStatus.declined, ActionStatus.cancelled):
         return
     kinds = {r.kind for r in action.replies}
+    st = {n.status for n in action.notifications}
     if ReplyKind.acknowledged in kinds:
         action.status = ActionStatus.acknowledged
     elif ReplyKind.seen in kinds:
         action.status = ActionStatus.seen
-    elif any(n.delivered_at for n in action.notifications):
+    elif "delivered" in st:
         action.status = ActionStatus.delivered
-    elif action.notifications:
+    elif "sent" in st:
         action.status = ActionStatus.sent
+    elif st and st == {"failed"}:
+        action.status = ActionStatus.failed
 
 
 async def caregiver_event(session: AsyncSession, action: Action, caregiver_id: int, kind: ReplyKind) -> None:
-    alert = await load_alert(session, action.alert_id, lock=True)  # the scheduler may be escalating it right now
     if kind == ReplyKind.seen and any(r.caregiver_id == caregiver_id for r in action.replies):
         return
-    if kind in (ReplyKind.acknowledged, ReplyKind.on_my_way) and any(
-            r.caregiver_id == caregiver_id and r.kind == kind for r in action.replies):
+    if kind == ReplyKind.acknowledged and any(
+            r.caregiver_id == caregiver_id and r.kind == ReplyKind.acknowledged for r in action.replies):
         return
     reply = CaregiverReply(action_id=action.action_id, caregiver_id=caregiver_id, time=clock.now(), kind=kind)
     session.add(reply)
     action.replies.append(reply)
-    await notify.mark(session, caregiver_id, action.alert_id, seen=True,
-                      acknowledged=kind in (ReplyKind.acknowledged, ReplyKind.on_my_way))
     refresh_status(action)
+    alert = await load_alert(session, action.alert_id)
     if kind == ReplyKind.acknowledged and alert.state == AlertState.awaiting_caregiver:
         lang = await _lang(session, alert.user_id)
         alert.patient_message = i18n.t("caregiver_confirmed", lang)
@@ -487,55 +416,56 @@ async def caregiver_event(session: AsyncSession, action: Action, caregiver_id: i
 # the clock: handles whatever deadline is due
 # ---------------------------------------------------------------------------
 async def tick(session: AsyncSession) -> int:
+    s = get_settings()
     now = clock.now()
     handled = 0
+
+    # simulated delivery receipts (a real provider calls the webhook instead)
+    if isinstance(get_provider(), SimulatedProvider):
+        due_n = (await session.execute(select(Notification).where(Notification.status == "sent"))).scalars().all()
+        for n in due_n:
+            if (now - clock.aware(n.sent_at)).total_seconds() >= s.simulated_delivery_seconds:
+                n.status = "delivered"
+                act = await session.get(Action, n.action_id, options=[selectinload(Action.notifications), selectinload(Action.replies)])
+                refresh_status(act)
+                handled += 1
 
     ids = (await session.execute(select(Alert.alert_id).where(
         Alert.state != AlertState.closed, Alert.deadline_at.is_not(None)))).scalars().all()
     for aid in ids:
-        try:
-            handled += await _tick_one(session, aid, now)
-            await session.commit()
-        except Exception:  # one broken alert must never stop the deadlines of all the others
-            await session.rollback()
-            log.exception("scheduler: alert %s failed", aid)
+        alert = await load_alert(session, aid)
+        if alert is None or alert.state == AlertState.closed or alert.deadline_at is None:
+            continue
+        if clock.aware(alert.deadline_at) > now:
+            continue
+        lang = await _lang(session, alert.user_id)
+        st = alert.state
+        if st == AlertState.asking:
+            elapsed = (now - clock.aware(alert.time)).total_seconds()
+            if elapsed >= s.max_check_in_seconds and not _has_pending_question(alert):
+                await _finalize_limit(session, alert, lang)
+            else:  # FR3: no answer in 15 s during an alert -> emergency
+                await _finalize(session, alert, lang, Outcome.emergency, uncertain=False,
+                                reason="No answer within the time limit.", stop_reason=StopReason.no_answer,
+                                unanswered=True)
+        elif st == AlertState.awaiting_approval:
+            # a patient who cannot answer Yes/No is treated like "no answer": escalate
+            await _discard_pending(session, alert)
+            await _begin_emergency(session, alert, lang, unanswered=True)
+            alert.stop_reason = StopReason.no_answer
+        elif st == AlertState.cancel_window:
+            await _run_emergency_actions(session, alert, lang)
+        elif st == AlertState.awaiting_caregiver:
+            # nobody confirmed in 2 minutes -> automatic call to 15 (agreed at setup)
+            alert.reason = (alert.reason or "") + " No caregiver confirmed in time."
+            await _begin_emergency(session, alert, lang, escalated=True)
+        elif st == AlertState.calling:
+            call = next((a for a in alert.actions if a.tool == Tool.place_call and a.status == ActionStatus.pending), None)
+            if call:
+                await _try_call(session, alert, call, lang)
+        handled += 1
+    await session.commit()
     return handled
-
-
-async def _tick_one(session: AsyncSession, aid: int, now) -> int:
-    s = get_settings()
-    # skip_locked: if another worker / request holds this alert, it is being handled - try again next second
-    alert = await load_alert(session, aid, lock=True, skip_locked=True)
-    if alert is None or alert.state == AlertState.closed or alert.deadline_at is None:
-        return 0
-    if clock.aware(alert.deadline_at) > now:
-        return 0
-    lang = await _lang(session, alert.user_id)
-    st = alert.state
-    if st == AlertState.asking:
-        elapsed = (now - clock.aware(alert.time)).total_seconds()
-        if elapsed >= s.max_check_in_seconds and not _has_pending_question(alert):
-            await _finalize_limit(session, alert, lang)
-        else:  # FR3: no answer in 15 s during an alert -> emergency
-            await _finalize(session, alert, lang, Outcome.emergency, uncertain=False,
-                            reason="No answer within the time limit.", stop_reason=StopReason.no_answer,
-                            unanswered=True)
-    elif st == AlertState.awaiting_approval:
-        # a patient who cannot answer Yes/No is treated like "no answer": escalate
-        await _discard_pending(session, alert)
-        await _begin_emergency(session, alert, lang, unanswered=True)
-        alert.stop_reason = StopReason.no_answer
-    elif st == AlertState.cancel_window:
-        await _run_emergency_actions(session, alert, lang)
-    elif st == AlertState.awaiting_caregiver:
-        # nobody confirmed in 2 minutes -> automatic call to 15 (agreed at setup)
-        alert.reason = (alert.reason or "") + " No caregiver confirmed in time."
-        await _begin_emergency(session, alert, lang, escalated=True)
-    elif st == AlertState.calling:
-        call = next((a for a in alert.actions if a.tool == Tool.place_call and a.status == ActionStatus.pending), None)
-        if call:
-            await _try_call(session, alert, call, lang)
-    return 1
 
 
 async def _discard_pending(session, alert: Alert):

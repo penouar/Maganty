@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Maganty</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="devices.css">
+<style>
+  .wrap{width:min(680px,100%);display:flex;flex-direction:column;gap:24px}
+  h1{font-size:40px;letter-spacing:-1px}
+  .starts{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
+  .start{display:flex;flex-direction:column;gap:8px;padding:24px;border-radius:28px;background:var(--d-surf);color:var(--d-ink);text-decoration:none;
+    box-shadow:0 18px 40px -24px rgba(0,0,0,.35);border:2px solid transparent;transition:border-color .15s,transform .15s}
+  .start:hover{border-color:#111827;color:var(--d-ink);transform:translateY(-2px)}
+  .start .e{font-size:40px;line-height:1}
+  .start b{font-size:20px}
+  .start span{color:var(--d-mut)}
+  .links{display:flex;gap:16px;flex-wrap:wrap;font-size:14px}
+  .links a{color:inherit;opacity:.75}
+</style>
+</head>
+<body class="devices">
+<main class="wrap">
+  <div><h1>Maganty</h1><p style="opacity:.75">Heart alerts that ask before they act.</p></div>
+  <div class="starts">
+    <a class="start" href="demo.html?start=reading"><span class="e" aria-hidden="true">⌚</span><b>Watch reading</b><span>Enter a heart rate. Abnormal starts a check-in.</span></a>
+    <a class="start" href="demo.html?start=manual"><span class="e" aria-hidden="true">✋</span><b>“I don’t feel well”</b><span>The patient asks for help.</span></a>
+  </div>
+  <div class="links">
+    <a href="demo.html">Open the demo</a><a href="patient.html">Patient app</a><a href="caregiver.html">Caregiver app</a><a href="simulator.html">Watch</a><a href="/docs">API docs</a>
+  </div>
+  <p style="font-size:13px;opacity:.7">Demo password: <code>demo1234</code> · SMS and calls are simulated.</p>
+</main>
+</body>
+</html>

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Maganty · Caregiver</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Noto+Sans+Arabic:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="devices.css">
+</head>
+<body class="devices">
+<nav class="pbar" id="langBar" aria-label="Language">
+  <button type="button" data-l="en">English</button><button type="button" data-l="fr">Français</button><button type="button" data-l="darija">الدارجة</button>
+  <button type="button" id="bOut" hidden></button>
+</nav>
+
+<section id="loginView" class="auth" hidden aria-labelledby="loginTitle" style="width:100%;margin-top:0">
+  <form id="loginForm" class="card card-lg stack" novalidate style="border-radius:24px">
+    <h1 id="loginTitle">Maganty</h1>
+    <div class="field"><label for="em">Email</label><input id="em" class="input" type="email" autocomplete="username" value="samira@maganty.demo"></div>
+    <div class="field"><label for="pw">Password</label><input id="pw" class="input" type="password" autocomplete="current-password" value="demo1234"></div>
+    <div id="loginErr" class="banner banner-error" role="alert" hidden></div>
+    <button id="loginBtn" class="btn btn-primary btn-lg btn-block" type="submit">Sign in</button>
+  </form>
+</section>
+
+<main id="c" class="dev phone full" hidden aria-live="polite"></main>
+
+<script src="common.js"></script>
+<script src="devices.js"></script>
+<script>
+// Magic link from the SMS: ?token=...
+const qt=new URLSearchParams(location.search).get('token');
+if(qt){ store(CK,qt); history.replaceState({},'',location.pathname); }
+Caregiver.attach(c); Caregiver.useHeart=true;
+function chrome(){
+  langBar.querySelectorAll('[data-l]').forEach(b=>{ b.classList.toggle('on',b.dataset.l===UI.lang); b.setAttribute('aria-pressed',b.dataset.l===UI.lang); });
+  bOut.textContent=tr('signOut');
+}
+langBar.onclick=e=>{ const l=e.target.dataset.l; if(!l) return; setLang(l); chrome(); c._html=null; Caregiver.render(); };
+bOut.onclick=()=>{ store(CK,null); Caregiver.C={loaded:false}; Caregiver.known=null; c._html=null; init(); };
+loginForm.onsubmit=async e=>{
+  e.preventDefault(); loginErr.hidden=true;
+  await withBusy(loginBtn,async()=>{
+    try{ await login(em.value.trim(),pw.value,CK,'caregiver'); init(); }
+    catch(err){ loginErr.innerHTML='<span class="ico" aria-hidden="true">✕</span><span>'+esc(err.message)+'</span>'; loginErr.hidden=false; }
+  });
+};
+Caregiver.onAuth=()=>init();
+function init(){ const a=!!store(CK); loginView.hidden=a; c.hidden=!a; bOut.hidden=!a; if(a) Caregiver.poll(); else em.focus(); }
+chrome(); Caregiver.render(); init(); setInterval(()=>Caregiver.poll(),1500);
+</script>
+</body>
+</html>

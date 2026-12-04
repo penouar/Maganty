@@ -6,16 +6,15 @@ from datetime import timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import baseline, clock, i18n, reminders
+from .. import clock, i18n
 from ..config import get_settings
 from ..models import (
-    Action, ActionStatus, Alert, AlertState, CaregiverLink, MedicalPlan,
+    Action, ActionStatus, Alert, AlertState, CaregiverLink, MedicalPlan, Notification,
     PatientSetting, QuestionAnswer, Reading, Tool, User,
 )
-from .. import notify
-from ..providers import get_provider
+from ..providers import SimulatedProvider, TwilioProvider, get_provider, resolve_call_target
+from ..security import make_link_token
 from .gate import require_yes
-from ..rules import reading_reason
 from .model_interface import Facts, QA
 
 
@@ -49,65 +48,71 @@ def ask_patient(session: AsyncSession, alert: Alert, key: str | None, text: str 
     return qa
 
 
-def time_of_day(now, tz=None) -> str:
-    try:
-        if tz is None:
-            from zoneinfo import ZoneInfo
-            tz = ZoneInfo(get_settings().timezone)
-        hour = now.astimezone(tz).hour
-    except Exception:  # no tz database: fall back to UTC
-        hour = now.hour
-    return "night" if hour < 6 else "morning" if hour < 12 else "afternoon" if hour < 18 else "evening"
-
-
 async def build_facts(session: AsyncSession, alert: Alert, lang: str, questions_left: int) -> Facts:
-    """Minimum data for the model (System Design): no name, phone or exact location."""
     s = get_settings()
     readings = await get_readings(session, alert.user_id)
     alerts = await get_recent_alerts(session, alert.user_id, alert.alert_id)
     plan = await get_medical_plan(session, alert.user_id)
-    base = await baseline.personal_baseline(session, alert.user_id)
     now = clock.now()
     trig = alert.trigger_reading
-    trend = None
-    if base:
-        trend = {"heart_rate_vs_baseline": trig.heart_rate - base["heart_rate"],
-                 "oxygen_vs_baseline": trig.oxygen - base["oxygen"]}
-    elapsed = (now - clock.aware(alert.time)).total_seconds()
     return Facts(
-        trigger={"heart_rate": trig.heart_rate, "oxygen": trig.oxygen, "source": alert.trigger_source,
-                 "reason": reading_reason(trig.heart_rate, trig.oxygen, s)},
+        trigger={"heart_rate": trig.heart_rate, "oxygen": trig.oxygen, "source": alert.trigger_source},
         recent_readings=[{"heart_rate": r.heart_rate, "oxygen": r.oxygen,
                           "seconds_ago": int((now - clock.aware(r.time)).total_seconds())} for r in readings],
         recent_alerts=[{"outcome": a.outcome.value, "hours_ago": round((now - clock.aware(a.time)).total_seconds() / 3600, 1)}
                        for a in alerts],
-        medical_plan=[{"type": p.item_type.value, "item": " ".join(x for x in (p.item, p.dose) if x),
-                       **({"times": reminders.parse_times(p.times)} if p.times else {})} for p in plan],
+        medical_plan=[{"type": p.item_type.value, "item": p.item} for p in plan],
         qa=[QA(q.key, q.question, q.answer) for q in alert.questions],
         language=lang,
         questions_left=questions_left,
-        baseline=base,
-        trend=trend,
-        time_of_day=time_of_day(now, await reminders.tz_for(session, alert.user_id)),
-        medicine_taken_today=await reminders.medicine_taken_today(session, alert.user_id, now),  # phase F
-        appointment_attended=await reminders.appointment_attended(session, alert.user_id, now),  # phase F
-        seconds_left=max(0, int(s.max_check_in_seconds - elapsed)),
-        seed=alert.alert_id,
-        patient_seed=alert.user_id,
     )
 
 
 # ---------- irreversible tools (behind the gate) ------------------------------
+async def _caregivers(session: AsyncSession, patient_id: int) -> list[User]:
+    return list((await session.execute(
+        select(User).join(CaregiverLink, CaregiverLink.caregiver_id == User.user_id)
+        .where(CaregiverLink.patient_id == patient_id))).scalars().all())
+
+
 def _maps_link(lat, lon) -> str:
     return f"https://maps.google.com/?q={lat},{lon}"
 
 
+def caregiver_message(patient: User, setting: PatientSetting | None, alert: Alert, plan: list[MedicalPlan],
+                      link: str, emergency: bool) -> str:
+    r = alert.trigger_reading
+    head = "MAGANTY EMERGENCY" if emergency else "MAGANTY alert"
+    parts = [f"{head}: {patient.name} may need help.", f"Heart rate {r.heart_rate} bpm, oxygen {r.oxygen}%."]
+    answers = [q for q in alert.questions if q.answer]
+    if answers:
+        parts.append("Reported: " + "; ".join(f"{q.key}={q.answer}" for q in answers if q.key != "free") + ".")
+    if alert.uncertain:
+        parts.append("The system is not sure what is happening.")
+    if setting and setting.share_medical_context and plan:
+        parts.append("Medical context: " + ", ".join(p.item for p in plan[:4]) + ".")
+    if setting and setting.share_location and alert.latitude is not None:
+        parts.append(f"Location: {_maps_link(alert.latitude, alert.longitude)}")
+    parts.append(f"Open: {link}")
+    return " ".join(parts)
+
+
 async def send_caregiver_alert(session: AsyncSession, alert: Alert, action: Action, *, emergency: bool) -> int:
-    """In-app notification to ALL caregivers (phase 1: no SMS). Returns how many were notified.
-    'sent' only means it is in their inbox: delivery is confirmed later by their app."""
+    """Sends the notification to ALL caregivers. Returns how many were sent."""
     require_yes(action)
     assert action.tool == Tool.send_caregiver_alert
-    sent = await notify.notify_alert(session, alert, action, emergency=emergency)
+    provider = get_provider()
+    patient = alert.patient
+    setting = await session.get(PatientSetting, alert.user_id)
+    plan = await get_medical_plan(session, alert.user_id)
+    sent = 0
+    for cg in await _caregivers(session, alert.user_id):
+        token = make_link_token(cg.user_id, action.action_id)
+        link = f"{get_settings().public_base_url}/ui/caregiver.html?token={token}"
+        res = await provider.send_message(cg.phone, caregiver_message(patient, setting, alert, plan, link, emergency))
+        session.add(Notification(action_id=action.action_id, caregiver_id=cg.user_id, provider_sid=res.sid,
+                                 status="sent" if res.ok else "failed", sent_at=clock.now()))
+        sent += int(res.ok)
     action.attempts += 1
     action.status = ActionStatus.sent if sent else ActionStatus.failed
     await session.flush()
@@ -120,8 +125,6 @@ def call_message(patient: User, alert: Alert, setting: PatientSetting | None) ->
            f"Heart rate {r.heart_rate}, oxygen {r.oxygen} percent.")
     if setting and setting.share_location and alert.latitude is not None:
         msg += f" Location latitude {alert.latitude:.5f}, longitude {alert.longitude:.5f}."
-    if setting and setting.emergency_contact_phone:  # phase F: the separate emergency contact
-        msg += f" Emergency contact: {setting.emergency_contact_name or 'not named'}, {setting.emergency_contact_phone}."
     return msg + " This is an automated message."
 
 
@@ -131,12 +134,15 @@ async def place_call(session: AsyncSession, alert: Alert, action: Action) -> boo
     assert action.tool == Tool.place_call
     s = get_settings()
     setting = await session.get(PatientSetting, alert.user_id)
-    target = setting.emergency_number if setting else "15"
-    res = await get_provider().place_call(target, call_message(alert.patient, alert, setting))  # always simulated
+    target, real = resolve_call_target(setting.emergency_number if setting else "15", s)
+    provider = get_provider()
+    if isinstance(provider, TwilioProvider) and not s.emergency_demo_number and not s.allow_real_emergency_calls:
+        provider = SimulatedProvider(s)  # safety switch: never dial the real emergency number by accident
+    res = await provider.place_call(target, call_message(alert.patient, alert, setting))
     action.attempts += 1
     log = json.loads(action.detail or "[]")
     log.append({"attempt": action.attempts, "to": target, "ok": res.ok, "sid": res.sid, "error": res.error,
-                "simulated": True, "at": clock.now().isoformat()})
+                "real_emergency_number": real, "at": clock.now().isoformat()})
     action.detail = json.dumps(log)
     if res.ok:
         action.status = ActionStatus.sent

@@ -20,11 +20,6 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgresql+asyncpg://maganty:maganty@db:5432/maganty
-      APP_ENV: development
-      DEV_TOOLS: "true"
-      # the browser test suite registers many accounts: raise the sign-up limit for it with RATE_REGISTER_PER_IP=1000
-      RATE_REGISTER_PER_IP: ${RATE_REGISTER_PER_IP:-10}
-      RATE_LOGIN_PER_IP: ${RATE_LOGIN_PER_IP:-30}
     depends_on:
       db:
         condition: service_healthy

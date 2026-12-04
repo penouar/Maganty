@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ar">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Maganty · Patient</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=Noto+Sans+Arabic:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="devices.css">
+</head>
+<body class="devices">
+<nav class="pbar" id="langBar" aria-label="Language">
+  <button type="button" data-l="en">English</button><button type="button" data-l="fr">Français</button><button type="button" data-l="darija">الدارجة</button>
+  <button type="button" id="bSound" aria-pressed="true"></button>
+</nav>
+
+<section id="loginView" class="auth" hidden aria-labelledby="loginTitle" style="width:100%;margin-top:0">
+  <form id="loginForm" class="card card-lg stack" novalidate style="border-radius:24px">
+    <h1 id="loginTitle">Maganty</h1>
+    <div class="field"><label for="em">Email</label><input id="em" class="input" type="email" autocomplete="username" value="aalia@maganty.demo"></div>
+    <div class="field"><label for="pw">Password</label><input id="pw" class="input" type="password" autocomplete="current-password" value="demo1234"></div>
+    <div id="loginErr" class="banner banner-error" role="alert" hidden></div>
+    <button id="loginBtn" class="btn btn-primary btn-lg btn-block" type="submit">Sign in</button>
+  </form>
+</section>
+
+<main id="p" class="dev phone full" hidden aria-live="polite"></main>
+
+<script src="common.js"></script>
+<script src="devices.js"></script>
+<script>
+Patient.attach(p,'phone');
+function chrome(){
+  langBar.querySelectorAll('[data-l]').forEach(b=>{ b.classList.toggle('on',b.dataset.l===UI.lang); b.setAttribute('aria-pressed',b.dataset.l===UI.lang); });
+  bSound.textContent=UI.sound?'🔊':'🔇'; bSound.setAttribute('aria-pressed',UI.sound); bSound.setAttribute('aria-label',tr('sound'));
+}
+langBar.onclick=async e=>{
+  const l=e.target.dataset.l; if(!l||l===UI.lang) return;
+  setLang(l); chrome(); p._html=null; Patient.render();
+  if(store(PK)){ try{ await api('/me/settings',{method:'PUT',body:{language:l}},PK); await Patient.poll(); }catch(err){ if(err.message!=='offline') toast(err.message,'error'); } }
+};
+bSound.onclick=()=>{ UI.sound=!UI.sound; store('maganty_sound',UI.sound?'on':'off'); if(!UI.sound&&window.speechSynthesis) speechSynthesis.cancel(); Patient.spoken=''; chrome(); };
+loginForm.onsubmit=async e=>{
+  e.preventDefault(); loginErr.hidden=true;
+  await withBusy(loginBtn,async()=>{
+    try{ await login(em.value.trim(),pw.value,PK,'patient'); init(); }
+    catch(err){ loginErr.innerHTML='<span class="ico" aria-hidden="true">✕</span><span>'+esc(err.message)+'</span>'; loginErr.hidden=false; }
+  });
+};
+// once signed in, the patient's saved language wins
+Patient.onRender=S=>{ if(S&&S.language&&S.language!==UI.lang&&!Patient.busy){ setLang(S.language); chrome(); p._html=null; Patient.render(); } };
+Patient.onAuth=()=>init();
+function init(){ const a=!!store(PK); loginView.hidden=a; p.hidden=!a; if(a) Patient.poll(); else em.focus(); }
+chrome(); Patient.render(); init(); setInterval(()=>Patient.poll(),1000);
+</script>
+</body>
+</html>
