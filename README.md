@@ -229,8 +229,13 @@ MAGANTY is designed as an **AI-native** app, but for the class demo we used a **
 
 ## 👤 Team
 
-- **Fatima Zahrae El Bchiker** — final application and UI integration
-- **Mohamed Amine Menouer** — original backend and device demo
+| Name | Student ID |
+|---|---|
+| Fatima Zahrae El Bchiker | 155574 |
+| Wissale Elhallabi | 149145 |
+| Ismail Fassi Fihri | 145397 |
+| Aya Laared | 149457 |
+| Mohamed Amine Menouer | 145847 |
 
 Figma prototype: [MAGANTY — high-fidelity](https://www.figma.com/proto/DVtbpJCGEHhw5s0ZAAz7aE/MAGANTY-Patient-Dashboard?page-id=240%3A18&node-id=242-41&starting-point-node-id=242%3A41&scaling=scale-down&content-scaling=fixed)
 
