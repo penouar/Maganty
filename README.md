@@ -1,4 +1,4 @@
-🌐 **Live demo:** <RENDER_URL>
+🌐 **Live demo:** https://maganty.onrender.com
 
 # ❤️ MAGANTY — Your care, connected
 
