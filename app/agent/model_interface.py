@@ -2,7 +2,7 @@
 The orchestrator only ever talks to `AgentModel`. Swap MockModel for a real LLM via
 MODEL_PROVIDER without touching anything else."""
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Protocol
 
 from ..config import Settings

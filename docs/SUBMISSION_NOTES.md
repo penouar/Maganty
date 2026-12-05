@@ -4,7 +4,7 @@
 
 Open the hosted application root, or run `START_WINDOWS.bat` and open http://127.0.0.1:8000/.
 
-The product starts at the sign-in page. Do not use `/ui/demo.html` as the submitted app entry point; that is the older device simulator.
+The product starts at the sign-in page.
 
 ## Test logins
 

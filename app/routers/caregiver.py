@@ -6,7 +6,7 @@ from ..agent import orchestrator as orch
 from ..db import get_session
 from sqlalchemy import select
 
-from ..models import Action, CaregiverLink, MonitoringPause, Reading, ReplyKind, Tool, User
+from ..models import CaregiverLink, MonitoringPause, Reading, ReplyKind, Tool, User
 from ..security import current_caregiver, token_claims
 
 router = APIRouter(prefix="/caregiver", tags=["caregiver"])

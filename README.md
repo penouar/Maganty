@@ -2,7 +2,7 @@
 
 MAGANTY is a working web application for adults who want a clear next step after an unusual heart-rate reading and a way to involve a trusted caregiver. This milestone adds a responsive patient and caregiver application to the team's FastAPI backend.
 
-The main application opens at **http://127.0.0.1:8000/**. The older three-device simulator is retained at `/ui/demo.html` for reference; it is not the application homepage.
+The main application opens at **http://127.0.0.1:8000/**.
 
 ## Team
 

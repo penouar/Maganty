@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .. import clock, i18n
 from ..config import get_settings
 from ..models import (
-    Action, ActionStatus, Alert, AlertState, CaregiverLink, MedicalPlan, Notification,
+    Action, ActionStatus, Alert, CaregiverLink, MedicalPlan, Notification,
     PatientSetting, QuestionAnswer, Reading, Tool, User,
 )
 from ..providers import SimulatedProvider, TwilioProvider, get_provider, resolve_call_target
@@ -49,7 +49,6 @@ def ask_patient(session: AsyncSession, alert: Alert, key: str | None, text: str 
 
 
 async def build_facts(session: AsyncSession, alert: Alert, lang: str, questions_left: int) -> Facts:
-    s = get_settings()
     readings = await get_readings(session, alert.user_id)
     alerts = await get_recent_alerts(session, alert.user_id, alert.alert_id)
     plan = await get_medical_plan(session, alert.user_id)

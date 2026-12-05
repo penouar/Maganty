@@ -1,5 +1,5 @@
 // Maganty devices: one renderer for the watch, the patient phone and the caregiver phone.
-// Used by demo.html (all three side by side) and by the standalone patient / caregiver / simulator pages.
+// Shared device UI code, used by the caregiver page (caregiver.html).
 // The backend is the source of truth; this file only draws its state and sends the user's taps.
 
 const PK = 'maganty_token_patient', CK = 'maganty_token_caregiver';

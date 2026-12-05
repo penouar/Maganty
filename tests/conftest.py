@@ -10,7 +10,6 @@ os.environ["ENABLE_GLOBAL_DEMO_TOOLS"] = "true"
 os.environ["BCRYPT_ROUNDS"] = "4"
 
 import httpx
-import pytest
 import pytest_asyncio
 
 from app import clock

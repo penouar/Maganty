@@ -1,6 +1,6 @@
 # Three-to-five-minute presentation guide
 
-Open the actual app at `/`, not `/ui/demo.html`.
+Open the actual app at `/`.
 
 1. **Introduction:** MAGANTY supports adults who may be alone when a reading seems unusual. It asks questions, recommends a next step, and helps a caregiver acknowledge an alert.
 2. **Patient overview:** Sign in as Aalia. Show the saved reading, care circle and Start a check-in button. Mention that this is the real app interface; the watch input is simulated for the classroom.

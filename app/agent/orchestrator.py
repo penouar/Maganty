@@ -3,7 +3,6 @@
 Design note: the loop is a persisted state machine, not a long-running coroutine. Every
 wait (15 s for an answer, 10 s cancel window, 2 min for a caregiver) is a `deadline_at` on
 the alert, and `tick()` handles whatever is due. A restart of the API loses nothing."""
-import json
 import asyncio
 import logging
 from datetime import timedelta
@@ -358,7 +357,6 @@ async def cancel_emergency(session: AsyncSession, alert: Alert) -> Alert:
 
 async def _run_emergency_actions(session: AsyncSession, alert: Alert, lang: str):
     """Cancel window ended: the setup consent now counts as the approval."""
-    s = get_settings()
     for act in _pending_actions(alert):
         await gate.record(session, act, ApprovalMethod.setup_consent_cancel_window, ApprovalDecision.yes)
     for act in alert.actions:

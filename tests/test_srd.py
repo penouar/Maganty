@@ -1,5 +1,4 @@
 """The three SRD test cases + the constraints from SRD section 3."""
-from app.config import get_settings
 from app.providers import SimulatedProvider
 
 from .conftest import answer, state, trigger
