@@ -6,6 +6,9 @@ Open the hosted application root, or run `START_WINDOWS.bat` and open http://127
 
 The product starts at the sign-in page.
 
+- Responsive web app (desktop + mobile).
+- AI runs in demo mode (MODEL_PROVIDER=mock); see Future improvements in README.
+
 ## Test logins
 
 - Patient: `aalia@maganty.demo` / `demo1234`.
@@ -25,7 +28,7 @@ The product starts at the sign-in page.
 
 You can also edit Health profile, add/remove caregivers, change sharing preferences, or pause automatic monitoring in Settings. The emergency button interrupts the check-in and offers a ten-second cancellation window. This build never places a real emergency call.
 
-## Voice, language and timer (branch `voice-update`)
+## Voice, language and timer
 
 - **Language**: on the check-in card, pick English / Français / الدارجة (the same setting is in Settings). The current question, buttons and timer change language; Darija is right-to-left.
 - **Listen**: press the speaker button next to the question, or tick *Read questions aloud* to hear each new question automatically.
@@ -45,11 +48,4 @@ Readings are supplied as test input. SMS/calls are simulated. Assessment uses a 
 python -m pytest -q
 ```
 
-Final validation: 60 tests passed (`tests/test_voice.py` runs the spoken-answer matcher in `voice.js` with node against every check-in choice label; those cases are skipped if node is absent). Unit tests cover deterministic functions/input validation; integration tests cover API behavior and alert flows. This is not a clinical-validation claim.
-
-## Canvas links still to check
-
-- Final Figma prototype: https://www.figma.com/proto/DVtbpJCGEHhw5s0ZAAz7aE/MAGANTY-Patient-Dashboard?page-id=240%3A18&node-id=242-41&starting-point-node-id=242%3A41&scaling=scale-down&content-scaling=fixed
-- Public repository: supply the team repository URL containing this final version.
-- Hosted URL: supply if deployed; otherwise attach the recorded walkthrough.
-- Verify all links in a private browser window. Set Figma access to anyone with the link can view.
+Final validation: 67 tests passed (`tests/test_voice.py` runs the spoken-answer matcher in `voice.js` with node against every check-in choice label; those cases are skipped if node is absent). Unit tests cover deterministic functions/input validation; integration tests cover API behavior and alert flows. This is not a clinical-validation claim.

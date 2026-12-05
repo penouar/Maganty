@@ -1,3 +1,5 @@
+🌐 **Live demo:** <RENDER_URL>
+
 # ❤️ MAGANTY — Your care, connected
 
 > An AI-native heart-safety web app for adults at cardiac risk. When a smartwatch reading looks unusual, MAGANTY asks a few short questions in **Darija, French or English**, decides the safest next step, and keeps a trusted caregiver in the loop.
@@ -152,6 +154,8 @@ Public, fictional classroom accounts, not real credentials.
 python -m pytest -q
 ```
 
+**67 tests pass.** Unit test example: `tests/test_units.py` (thresholds and guardrails).
+
 Includes unit tests (rules, guardrails), integration tests (check-in flow, approval gate, notifications, i18n, voice) and SRD-based checks. Passing tests show the software behaves as specified. They do **not** prove clinical accuracy or live-AI performance. More in `docs/TESTING.md`.
 
 ## 🗂️ Project structure
@@ -167,7 +171,7 @@ app/
   views.py           Response shapes
   main.py            FastAPI app and scheduler
 tests/               Unit and integration tests
-docs/                Testing, handoff, submission notes, demo script, screenshots
+docs/                Testing, submission notes, demo script, screenshots
 run_local.py         SQLite launcher
 Dockerfile · docker-compose.yml · render.yaml
 ```

@@ -28,4 +28,4 @@ An initial mobile status-label overflow was found and fixed. A missing product-r
 
 ## Scope of validation
 
-SQLite and simulated providers were exercised. Windows batch scripts were reviewed but not executed on Windows here. The earlier PostgreSQL/container paths are included but were not redeployed or integration-tested against a live PostgreSQL host in this handoff. Live LLM/Twilio calls, a physical wearable, Figma anonymous-view permissions, and public hosting were not verified. Unit tests do not substitute for clinical or live-model evaluation.
+SQLite and simulated providers were exercised. Windows batch scripts were reviewed but not executed on Windows here. The Docker/PostgreSQL path is deployed on Render and smoke-tested there. Live LLM/Twilio calls, a physical wearable, and Figma anonymous-view permissions were not verified. Unit tests do not substitute for clinical or live-model evaluation.
