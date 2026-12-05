@@ -56,7 +56,8 @@ async def build_facts(session: AsyncSession, alert: Alert, lang: str, questions_
     now = clock.now()
     trig = alert.trigger_reading
     return Facts(
-        trigger={"heart_rate": trig.heart_rate, "oxygen": trig.oxygen, "source": alert.trigger_source},
+        trigger={"heart_rate": trig.heart_rate if trig else None, "oxygen": trig.oxygen if trig else None,
+                 "source": alert.trigger_source},
         recent_readings=[{"heart_rate": r.heart_rate, "oxygen": r.oxygen,
                           "seconds_ago": int((now - clock.aware(r.time)).total_seconds())} for r in readings],
         recent_alerts=[{"outcome": a.outcome.value, "hours_ago": round((now - clock.aware(a.time)).total_seconds() / 3600, 1)}
@@ -83,7 +84,8 @@ def caregiver_message(patient: User, setting: PatientSetting | None, alert: Aler
                       link: str, emergency: bool) -> str:
     r = alert.trigger_reading
     head = "MAGANTY EMERGENCY" if emergency else "MAGANTY alert"
-    parts = [f"{head}: {patient.name} may need help.", f"Heart rate {r.heart_rate} bpm, oxygen {r.oxygen}%."]
+    parts = [f"{head}: {patient.name} may need help.",
+             f"Heart rate {r.heart_rate} bpm, oxygen {r.oxygen}%." if r else "No watch reading yet."]
     answers = [q for q in alert.questions if q.answer]
     if answers:
         parts.append("Reported: " + "; ".join(f"{q.key}={q.answer}" for q in answers if q.key != "free") + ".")
@@ -122,7 +124,7 @@ async def send_caregiver_alert(session: AsyncSession, alert: Alert, action: Acti
 def call_message(patient: User, alert: Alert, setting: PatientSetting | None) -> str:
     r = alert.trigger_reading
     msg = (f"Automatic medical alert from Maganty. Patient {patient.name} may be having a cardiac emergency. "
-           f"Heart rate {r.heart_rate}, oxygen {r.oxygen} percent.")
+           + (f"Heart rate {r.heart_rate}, oxygen {r.oxygen} percent." if r else "No watch reading is available."))
     if setting and setting.share_location and alert.latitude is not None:
         msg += f" Location latitude {alert.latitude:.5f}, longitude {alert.longitude:.5f}."
     return msg + " This is an automated message."

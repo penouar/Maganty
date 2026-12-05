@@ -157,7 +157,8 @@ class Alert(Base):
     __tablename__ = "alerts"
     alert_id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.user_id"), index=True)
-    trigger_reading_id: Mapped[int] = mapped_column(ForeignKey("readings.reading_id"))
+    # None = started by the patient (check-in / emergency button) before the watch sent any reading
+    trigger_reading_id: Mapped[int | None] = mapped_column(ForeignKey("readings.reading_id"), nullable=True)
     outcome: Mapped[Outcome | None] = mapped_column(_enum(Outcome, "outcome"))
     stop_reason: Mapped[StopReason | None] = mapped_column(_enum(StopReason, "stop_reason"))
     time: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -174,7 +175,7 @@ class Alert(Base):
     longitude: Mapped[float | None] = mapped_column(Float)
     closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
-    trigger_reading: Mapped[Reading] = relationship(foreign_keys=[trigger_reading_id])
+    trigger_reading: Mapped["Reading | None"] = relationship(foreign_keys=[trigger_reading_id])
     questions: Mapped[list["QuestionAnswer"]] = relationship(
         back_populates="alert", order_by="QuestionAnswer.qa_id", cascade="all, delete-orphan"
     )

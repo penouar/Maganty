@@ -83,8 +83,9 @@ async def start_check_in(session: AsyncSession, patient: User, reading: Reading,
         if last and now - clock.aware(last.closed_at or last.time) < timedelta(seconds=s.false_alarm_cooldown_seconds):
             return None
 
-    alert = Alert(user_id=patient.user_id, trigger_reading_id=reading.reading_id, trigger_source=source,
-                  state=AlertState.asking, time=now, latitude=reading.latitude, longitude=reading.longitude)
+    alert = Alert(user_id=patient.user_id, trigger_reading_id=reading.reading_id if reading else None, trigger_source=source,
+                  state=AlertState.asking, time=now, latitude=reading.latitude if reading else None,
+                  longitude=reading.longitude if reading else None)
     session.add(alert)
     await session.flush()
     alert = await load_alert(session, alert.alert_id)
@@ -148,8 +149,9 @@ async def patient_sos(session: AsyncSession, patient: User, reading: Reading) ->
     reason = "Patient pressed the emergency button."
     alert = await active_alert_for(session, patient.user_id)
     if alert is None:
-        alert = Alert(user_id=patient.user_id, trigger_reading_id=reading.reading_id, trigger_source="sos",
-                      state=AlertState.asking, time=clock.now(), latitude=reading.latitude, longitude=reading.longitude)
+        alert = Alert(user_id=patient.user_id, trigger_reading_id=reading.reading_id if reading else None, trigger_source="sos",
+                      state=AlertState.asking, time=clock.now(), latitude=reading.latitude if reading else None,
+                      longitude=reading.longitude if reading else None)
         session.add(alert)
         await session.flush()
         alert = await load_alert(session, alert.alert_id)
@@ -164,6 +166,30 @@ async def patient_sos(session: AsyncSession, patient: User, reading: Reading) ->
         alert.reason = ((alert.reason or "") + " " + reason).strip()
         await _begin_emergency(session, alert, lang, escalated=True)
     # cancel_window / calling: already an emergency, nothing to add
+    await session.commit()
+    return alert
+
+
+# Voice (restored from the phase 2 build): while the microphone listens, the 15 s no-answer countdown is paused,
+# at most speech_pause_max_seconds per check-in. Kept in memory (no schema change); silence still means no answer.
+_SPEECH: dict[int, dict] = {}
+
+
+async def set_speaking(session: AsyncSession, alert: Alert, active: bool) -> Alert:
+    s, now = get_settings(), clock.now()
+    if alert.state != AlertState.asking or not _has_pending_question(alert):
+        raise ValueError("there is no question to answer")
+    st = _SPEECH.setdefault(alert.alert_id, {"used": 0.0, "since": None, "left": None})
+    if active and st["since"] is None and st["used"] < s.speech_pause_max_seconds and alert.deadline_at is not None:
+        st["since"], st["left"] = now, max(0.0, (clock.aware(alert.deadline_at) - now).total_seconds())
+        # the deadline already includes the whole remaining pause budget: an app that never says "stopped" is capped
+        alert.deadline_at = now + timedelta(seconds=st["left"] + s.speech_pause_max_seconds - st["used"])
+    elif not active and st["since"] is not None:
+        spoke = (now - st["since"]).total_seconds()
+        budget = s.speech_pause_max_seconds - st["used"]
+        st["used"] += min(spoke, budget)
+        alert.deadline_at = now + timedelta(seconds=max(0.0, st["left"] - max(0.0, spoke - budget)))
+        st["since"], st["left"] = None, None
     await session.commit()
     return alert
 
@@ -228,7 +254,8 @@ async def _finalize(session: AsyncSession, alert: Alert, lang: str, proposed: Ou
     s = get_settings()
     v = guardrails.enforce(
         proposed, uncertain=uncertain, reason=reason, answers=[q.answer for q in alert.questions],
-        latest_spo2=alert.trigger_reading.oxygen, spo2_low=s.spo2_low, unanswered=unanswered)
+        latest_spo2=alert.trigger_reading.oxygen if alert.trigger_reading else s.spo2_low,  # no reading: no SpO2 rule
+        spo2_low=s.spo2_low, unanswered=unanswered)
     alert.outcome, alert.stop_reason, alert.uncertain, alert.reason = v.outcome, stop_reason, v.uncertain, v.reason
     alert.deadline_at = None
     out = v.outcome

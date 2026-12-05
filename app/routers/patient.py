@@ -11,7 +11,7 @@ from ..config import get_settings
 from ..db import get_session
 from ..models import Alert, MonitoringPause, Reading, User
 from ..rules import reading_reason, should_trigger
-from ..schemas import AnswerIn, ApproveIn, ReadingIn
+from ..schemas import AnswerIn, ApproveIn, ReadingIn, SpeakingIn
 from ..security import current_patient
 
 router = APIRouter(tags=["patient"])
@@ -74,9 +74,7 @@ async def ask_for_help(user: User = Depends(current_patient), session: AsyncSess
     """FR1: the patient asks to talk to the assistant (big button)."""
     last = (await session.execute(select(Reading).where(Reading.user_id == user.user_id)
                                   .order_by(Reading.time.desc()).limit(1))).scalar_one_or_none()
-    if last is None:
-        raise HTTPException(409, "No reading yet - connect the watch first")
-    alert = await orch.start_check_in(session, user, last, "manual")
+    alert = await orch.start_check_in(session, user, last, "manual")  # works before the first watch reading too
     return {"alert_id": alert.alert_id}
 
 
@@ -85,9 +83,18 @@ async def emergency_button(user: User = Depends(current_patient), session: Async
     """"Emergency 15" button: straight to the emergency flow (10 s cancel window, then call + caregivers)."""
     last = (await session.execute(select(Reading).where(Reading.user_id == user.user_id)
                                   .order_by(Reading.time.desc()).limit(1))).scalar_one_or_none()
-    if last is None:
-        raise HTTPException(409, "No reading yet - connect the watch first")
-    await orch.patient_sos(session, user, last)
+    await orch.patient_sos(session, user, last)  # the emergency button must never be blocked
+    return await views.patient_state(session, user)
+
+
+@router.post("/alerts/{alert_id}/speaking")
+async def speaking(alert_id: int, body: SpeakingIn, user: User = Depends(current_patient), session: AsyncSession = Depends(get_session)):
+    """Voice: the microphone started / stopped listening. Pauses the 15 s countdown (max 30 s per check-in)."""
+    a = await _own_alert(session, user, alert_id)
+    try:
+        await orch.set_speaking(session, a, body.active)
+    except ValueError as e:
+        raise _wrap(e)
     return await views.patient_state(session, user)
 
 

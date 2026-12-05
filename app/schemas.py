@@ -54,6 +54,10 @@ class SimReadingIn(ReadingIn):
     fast_forward: bool = True  # skip the 30 s "sustained" wait for the demo
 
 
+class SpeakingIn(BaseModel):
+    active: bool
+
+
 class AnswerIn(BaseModel):
     qa_id: int
     answer: str = Field(min_length=1, max_length=500)

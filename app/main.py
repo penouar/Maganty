@@ -40,6 +40,20 @@ async def lifespan(app: FastAPI):
         try:
             async with engine.begin() as conn:
                 await conn.run_sync(Base.metadata.create_all)
+                if conn.dialect.name == "postgresql":  # tables created before alerts could start without a reading
+                    await conn.exec_driver_sql("ALTER TABLE alerts ALTER COLUMN trigger_reading_id DROP NOT NULL")
+                elif conn.dialect.name == "sqlite":  # SQLite cannot drop NOT NULL: rebuild the table once, keeping rows
+                    cols = (await conn.exec_driver_sql("PRAGMA table_info(alerts)")).fetchall()
+                    if any(c[1] == "trigger_reading_id" and c[3] for c in cols):
+                        names = ", ".join(c[1] for c in cols)
+                        await conn.exec_driver_sql("PRAGMA foreign_keys=OFF")
+                        await conn.exec_driver_sql("ALTER TABLE alerts RENAME TO alerts_old")
+                        for (ix,) in (await conn.exec_driver_sql("SELECT name FROM sqlite_master WHERE type='index' "
+                                                                 "AND tbl_name='alerts_old' AND name NOT LIKE 'sqlite_%'")).fetchall():
+                            await conn.exec_driver_sql(f'DROP INDEX "{ix}"')
+                        await conn.run_sync(lambda c: Base.metadata.tables["alerts"].create(c))
+                        await conn.exec_driver_sql(f"INSERT INTO alerts ({names}) SELECT {names} FROM alerts_old")
+                        await conn.exec_driver_sql("DROP TABLE alerts_old")
             break
         except Exception as e:
             log.warning("database not ready (%s), retrying...", e)

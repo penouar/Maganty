@@ -131,8 +131,8 @@ async def caregiver_alert_view(session: AsyncSession, alert: Alert, caregiver_id
         "category": ("Emergency" if (alert.outcome == Outcome.emergency or alert.escalated) else "Needs attention"),
         # preview: category + one-line why, no sensitive detail (usability finding)
         "preview": f"{patient.name}: {'emergency escalation started' if alert.outcome == Outcome.emergency else 'may need assistance'} "
-                   f"- {r.heart_rate} bpm, oxygen {r.oxygen}%",
-        "readings": {"heart_rate": r.heart_rate, "oxygen": r.oxygen},
+                   + (f"- {r.heart_rate} bpm, oxygen {r.oxygen}%" if r else "- no watch reading"),
+        "readings": {"heart_rate": r.heart_rate, "oxygen": r.oxygen} if r else None,
         "symptoms": [{"question": q.question, "answer": q.answer, "key": q.key} for q in alert.questions if q.answer],
         "uncertain": alert.uncertain,
         "why_alerted": alert.reason,

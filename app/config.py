@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     max_steps: int = 20
     max_check_in_seconds: int = 90
     answer_timeout_seconds: int = 15
+    speech_pause_max_seconds: int = 30  # voice: the no-answer countdown pauses while the patient speaks, max 30 s per check-in
     approval_timeout_seconds: int = 15
     cancel_window_seconds: int = 10
     caregiver_confirm_seconds: int = 120
