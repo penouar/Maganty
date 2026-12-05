@@ -1,33 +1,107 @@
-# MAGANTY — Your care, connected
+# ❤️ MAGANTY — Your care, connected
 
-MAGANTY is a working web application for adults who want a clear next step after an unusual heart-rate reading and a way to involve a trusted caregiver. This milestone adds a responsive patient and caregiver application to the team's FastAPI backend.
+> An AI-native heart-safety web app for adults at cardiac risk. When a smartwatch reading looks unusual, MAGANTY asks a few short questions in **Darija, French or English**, decides the safest next step, and keeps a trusted caregiver in the loop.
 
-The main application opens at **http://127.0.0.1:8000/**.
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-async-009688?logo=fastapi&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-ready-4169E1?logo=postgresql&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)
+![Status](https://img.shields.io/badge/status-class%20prototype-orange)
 
-## Team
+📚 Course project — **CSC 3324 Software Engineering**, Al Akhawayn University.
 
-- **Fatima Zahrae El Bchiker** — project contributor; final application and UI integration.
-- **Mohamed Amine Menouer** — original backend and device demo, as attributed in the supplied Git history.
+---
 
-## Run on Windows — no Docker needed
+## 📑 Table of contents
 
-Use Python 3.12 or newer. This build was tested with Python 3.12.
+1. [Why MAGANTY?](#-why-maganty)
+2. [How it works](#-how-it-works)
+3. [Features](#-features)
+4. [Who uses it](#-who-uses-it)
+5. [Safety by design](#-safety-by-design)
+6. [Quick start](#-quick-start)
+7. [Demo accounts](#-demo-accounts)
+8. [Tests](#-tests)
+9. [Project structure](#-project-structure)
+10. [What is simulated (honest note)](#-what-is-simulated-honest-note)
+11. [Future improvements](#-future-improvements)
+12. [Team](#-team)
 
-1. Extract the ZIP into a new folder, keeping the old project as a backup.
-2. Stop the old server with **Ctrl+C** so port 8000 is available.
-3. Double-click **START_WINDOWS.bat**. The first run creates a virtual environment and installs dependencies; internet access is needed for installation.
-4. Open **http://127.0.0.1:8000/** and keep the terminal open.
+---
 
-Alternatively, in a terminal opened inside this folder:
+## 💡 Why MAGANTY?
 
-```bat
-py -m venv .venv
-.venv\Scripts\activate
-python -m pip install -r requirements-dev.txt
-python run_local.py
+A fast or irregular heartbeat is scary, and people often don't know what to do next: ignore it, call a doctor, or call an ambulance. Family members also want to know, but not to be spammed.
+
+MAGANTY gives **one clear next step** in a few seconds, in the patient's own language, and brings in a caregiver only when it makes sense.
+
+## 🔄 How it works
+
+```text
+⌚ Reading looks unusual
+        ↓
+🤖 Short check-in (max 5 questions, text or voice)
+        ↓
+🧠 Decision
+   ├─ ✅ False alarm → keep monitoring
+   ├─ 🩺 Need a doctor → advise a medical consultation
+   ├─ 👨‍👩‍👧 Notify caregiver → patient approves, caregiver is alerted
+   └─ 🚨 Emergency → 10 s cancel window, then emergency escalation
+        ↓
+📝 Everything is saved: history, notifications, acknowledgements
 ```
 
-On macOS/Linux:
+## ✨ Features
+
+### 🧑 Patient
+- 🔐 Registration, sign-in and role-based access
+- 📱 Responsive dashboard (desktop and mobile)
+- 📈 Heart-rate / oxygen history with a trend from real saved readings
+- 🧪 Sample watch-input panel for testing (no physical watch is claimed)
+- 💬 Short symptom check-in with a visible countdown timer
+- 🎙️ **Answer by voice** and 🔊 **listen to questions**, in English, Français and الدارجة
+- 👨‍👩‍👧 Care circle: link or create caregiver accounts
+- 🩺 Editable medical context, privacy / sharing preferences
+- ⏸️ Pause and resume monitoring
+
+### 👨‍👩‍👧 Caregiver
+- 🔔 In-app alert inbox (no SMS needed)
+- 📋 Alert details with patient context
+- ✅ Acknowledge an alert, so the patient sees it
+- 📞 One-tap phone link to the patient (user-initiated)
+
+### 🌍 Languages
+English · Français · الدارجة (right-to-left). Check-in questions, backend messages and the check-in screen are translated.
+
+## 👥 Who uses it
+
+| Role | What they do |
+|---|---|
+| 🧑 **Patient** | Gets readings, answers check-ins, approves caregiver alerts |
+| 👨‍👩‍👧 **Caregiver** | Receives alerts, acknowledges, checks on the patient |
+| 🩺 **Doctor** *(future)* | Reviews history and reports |
+| 🛠️ **Admin / team** | Runs the system, reviews logs |
+
+## 🛡️ Safety by design
+
+The AI **only proposes**. The code **decides**.
+
+- 🚨 Words like "can't breathe" or "need help", or **no answer**, go straight to emergency
+- ❓ An unclear answer **never** ends as reassurance
+- 🫁 Low oxygen is never dismissed
+- 🚫 No medical advice or diagnosis text is generated
+- ✋ **Approval gate**: every irreversible action (notify caregiver, emergency call) needs an approval record
+- ⏱️ **Limits**: max 5 questions, 20 steps, 90 s per check-in, 15 s no-answer, 10 s cancel window, 2 min caregiver confirmation
+- 📣 Honest notification states: *Sent → Delivered → Seen → Acknowledged* (or *Not confirmed*), and never "help is on the way" when it isn't known
+- ⏲️ Model-call timeout (5 s) with a cautious fallback to caregiver support
+
+## 🚀 Quick start
+
+Requires **Python 3.12+**. No Docker needed.
+
+**🪟 Windows:** double-click `START_WINDOWS.bat`, then open **http://127.0.0.1:8000/**
+
+**🍎 macOS / 🐧 Linux:**
 
 ```sh
 python3 -m venv .venv
@@ -36,110 +110,130 @@ python -m pip install -r requirements-dev.txt
 python run_local.py
 ```
 
-`run_local.py` creates a local `.env` with a random signing secret and uses SQLite. It forces simulated messages/calls and disables destructive global demo controls. User data is stored in `maganty_local.db`. Both `.env` and database files are ignored by Git and excluded from the handoff ZIP. Do not copy the SQLite database into a public repository.
+`run_local.py` creates a local `.env` with a random secret and uses SQLite, with simulated messages and calls.
 
-## Test accounts
+### 🐳 Docker + PostgreSQL
 
-These are public, fictional classroom accounts, not real credentials.
+```sh
+docker compose up --build
+```
+
+### ☁️ Deploy on Render
+
+`render.yaml` is a Blueprint (Docker web service + free PostgreSQL). In Render choose **New → Blueprint** and pick this repo. Run **one** worker (the scheduler lives in the app process). Health check: `/health`.
+
+| Variable | Value |
+|---|---|
+| `DATABASE_URL` | from the Render database |
+| `JWT_SECRET` | generated |
+| `MODEL_PROVIDER` | `mock` |
+| `SIMULATE_PROVIDERS` | `true` |
+| `ALLOW_REAL_EMERGENCY_CALLS` | `false` |
+| `ENABLE_GLOBAL_DEMO_TOOLS` | `false` |
+| `SEED_DEMO_DATA` | `true` |
+
+## 🔑 Demo accounts
+
+Public, fictional classroom accounts, not real credentials.
 
 | Role | Email | Password |
 |---|---|---|
-| Patient | `aalia@maganty.demo` | `demo1234` |
-| Caregiver | `samira@maganty.demo` | `demo1234` |
-| Second caregiver | `samir@maganty.demo` | `demo1234` |
+| 🧑 Patient | `aalia@maganty.demo` | `demo1234` |
+| 👨‍👩‍👧 Caregiver | `samira@maganty.demo` | `demo1234` |
+| 👨‍👩‍👧 Second caregiver | `samir@maganty.demo` | `demo1234` |
 
-The sign-in page also provides Patient and Caregiver test-account buttons. Sessions are stored separately in each browser tab. Use two tabs to observe the patient and caregiver flow at the same time. New patients can register; a patient can create/link caregiver accounts from **Care circle**. A new caregiver account requires a password.
+💡 Open **two browser tabs** (patient + caregiver) to watch the alert flow live. Sessions are separate per tab.
 
-## Working core features
+> 🎙️ **Voice tips:** works best in **Chrome or Edge**, on `localhost` or HTTPS, with microphone permission. Without speech support the buttons hide and typed / tap answers still work. Audio is never recorded or stored by MAGANTY; only the confirmed text answer reaches the server.
 
-- Patient registration, sign-in, caregiver sign-in, role-based access.
-- Responsive desktop and mobile dashboards.
-- Saved heart-rate/oxygen readings and a trend based on actual recorded values.
-- Sample watch-input panel for testing; no physical-watch integration is claimed.
-- Short symptom check-in, at most five questions, with a deterministic test-model implementation and an optional existing Anthropic adapter.
-- Outcomes: continue monitoring, medical consultation, caregiver support, or emergency escalation.
-- Immediate interruption of questions for explicit urgent-help answers.
-- Patient approval before the ordinary caregiver-notification flow.
-- Distinct sent, delivered, seen, and acknowledged states.
-- Caregiver inbox, alert details, patient context, acknowledgement, and a user-initiated phone link.
-- Patient display of the caregiver's acknowledgement, without claiming help has arrived.
-- Reading/check-in history, personal details, editable medical context, caregiver management, privacy preferences, and monitoring pause/resume.
-- Check-in questions and backend messages in English, French, and Darija. The check-in screen (buttons, timer, Stop / urgent help) is also translated, and a language selector (English / Français / الدارجة) is on the check-in screen and in Settings; Darija is shown right-to-left. Other navigation stays in English.
-
-- **Read questions aloud**: a *Listen* button next to each question, plus an optional *Read questions aloud* toggle (remembered in the browser) that reads each new question automatically. Voice follows the language: en-US, fr-FR, ar-MA (falls back to ar-SA or any Arabic voice).
-- **Answer by voice**: *Speak your answer* uses the browser's speech recognition. The patient sees what was heard and confirms or retries; clear answers (yes / no / not sure and the other choice labels, in all three languages) select that choice, anything else is sent as the free-text answer.
-- **Prominent timer**: a large sticky banner at the top of the check-in card ("Respond in 12s") shows the server's `seconds_left` for questions, the *Notify my caregivers* step and the 10-second emergency cancellation window. At 5 seconds or less it turns red and pulses, and the text still states the time. Screen readers hear it through `aria-live="polite"`.
-
-> **Voice needs browser speech support.** It works best in Chrome or Edge, served over `localhost` or HTTPS, with microphone permission. Where it isn't supported (e.g. Firefox has no speech recognition), those buttons are hidden and the tap/typed answers work exactly as before. Speech is handled by the browser's own speech service, which may send the audio to the browser vendor (for example, Chrome uses Google's service). MAGANTY never records or stores audio; only the confirmed text answer reaches the server.
-- A five-second model-call timeout with a cautious caregiver-support fallback when assessment fails.
-
-## What is simulated
-
-The default classroom configuration uses `MODEL_PROVIDER=mock` and `SIMULATE_PROVIDERS=true`.
-
-The database, authentication, validation, check-in state machine, consent, caregiver permissions, history, and acknowledgement flow are working backend features. Watch readings are entered through the testing panel. SMS and emergency calls are simulated. The default assessment is deterministic; it is **not a live LLM**. The application explicitly labels this behavior.
-
-A live provider requires your own environment configuration, further validation and evaluation; it is not needed for the supplied demonstration. This prototype does not diagnose, prescribe, guarantee detection, or automatically contact a real emergency service in the classroom configuration.
-
-## Run automated tests
+## 🧪 Tests
 
 ```sh
 python -m pytest -q
 ```
 
-On Windows you can also double-click `TEST_WINDOWS.bat` after setup.
+Includes unit tests (rules, guardrails), integration tests (check-in flow, approval gate, notifications, i18n, voice) and SRD-based checks. Passing tests show the software behaves as specified. They do **not** prove clinical accuracy or live-AI performance. More in `docs/TESTING.md`.
 
-**60 tests passed** in the final Python 3.12 environment. The suite includes small deterministic unit tests and integration tests. For example, `tests/test_product.py::test_reading_accepts_valid_values` verifies a single input schema; invalid values are rejected automatically. `tests/test_units.py` tests threshold/rule functions and guardrails. These unit tests are distinct from model evaluations; passing them does not establish clinical accuracy or live-AI performance.
-
-The application also passed browser acceptance checks for the patient-to-caregiver alert flow, acknowledgement reflected on the patient screen, saved medical context, persisted sharing preferences, reading history, and navigation at 390px width. See `docs/TESTING.md`.
-
-## Structure
+## 🗂️ Project structure
 
 ```text
 app/
-  agent/             Check-in orchestration, model adapter, guardrails, consent gate
-  providers/         Simulated/optional provider adapters
-  routers/           Authentication, patient, caregiver, setup and product APIs
-  static/product/    Main responsive web application + locally bundled fonts
-                     (voice.js: check-in UI strings, speech helpers, spoken-answer matching)
-  static/            Original demo screens, retained for reference
+  agent/             Check-in orchestration, model adapter, guardrails, approval gate
+  providers/         Simulated / optional provider adapters
+  routers/           Auth, patient, caregiver, setup and product APIs
+  static/product/    Main responsive web app (app.js, i18n.js, voice.js, fonts)
   models.py          Database models
   rules.py           Deterministic reading-trigger rules
-  views.py           Patient and caregiver response shapes
-  main.py            FastAPI app, scheduler and static routes
-tests/               Automated unit and integration tests
-docs/                Testing, handoff, submission notes and recording script
-run_local.py         SQLite classroom launcher
-START_WINDOWS.bat    Windows installation and launch
-TEST_WINDOWS.bat     Windows test launcher
-Dockerfile           Container deployment
-render.yaml          Existing-style deployment blueprint, updated for product defaults
-constraints.txt      Versions used for the validated environment
+  views.py           Response shapes
+  main.py            FastAPI app and scheduler
+tests/               Unit and integration tests
+docs/                Testing, handoff, submission notes, demo script, screenshots
+run_local.py         SQLite launcher
+Dockerfile · docker-compose.yml · render.yaml
 ```
 
-## Figma final prototype
+## 🎭 What is simulated (honest note)
 
-[Open final high-fidelity prototype](https://www.figma.com/proto/DVtbpJCGEHhw5s0ZAAz7aE/MAGANTY-Patient-Dashboard?page-id=240%3A18&node-id=242-41&starting-point-node-id=242%3A41&scaling=scale-down&content-scaling=fixed)
+This is a **class prototype**, so some parts are demonstrations on purpose:
 
-The **Final app · High fidelity** page contains 15 editable mobile screens, reusable buttons/navigation, app color tokens, matching Manrope/DM Sans typography, and linked patient/caregiver flows. The original **Patient flow** page is preserved. Prototype interactions illustrate the main user journeys; the implemented web app owns real saved state, timers, validation and account operations.
+| Part | Status |
+|---|---|
+| Database, auth, check-in state machine, consent, caregiver permissions, history | ✅ Real and working |
+| Voice input / output | ✅ Real, via the browser's speech services |
+| Watch readings | 🧪 Entered through a test panel (no real watch) |
+| SMS and emergency calls | 🎭 Simulated; in-app notifications are used instead |
+| **AI model** | 🎭 **Demo mode: `MODEL_PROVIDER=mock`**, a deterministic, rule-based engine with many varied questions. It is **not a live LLM** |
 
-Before submission, set file sharing to **Anyone with the link can view** and verify the prototype in a private browser window. Public sharing has not been verified from this environment.
+MAGANTY does not diagnose, prescribe or guarantee detection, and never contacts real emergency services in the classroom setup.
 
-## Hosting or recorded demonstration
+## 🔮 Future improvements
 
-The assignment accepts a 3–5 minute recording if hosting is unavailable. The handoff includes a separate captioned recording of the working app. No repository was pushed or website deployed as part of this handoff, following the requested ZIP-only workflow.
+### 🤖 1. A real AI model (the most important next step)
+MAGANTY is designed as an **AI-native** app, but for the class demo we used a **mock model** so the behaviour is predictable, free and safe to present. The model sits behind a swappable interface (an Anthropic tool-calling adapter already exists in `app/agent/`), so going live means:
 
-For a future backend deployment, use the included Dockerfile with a persistent PostgreSQL database. Set `DATABASE_URL`, a strong `JWT_SECRET`, `MODEL_PROVIDER=mock`, `SIMULATE_PROVIDERS=true`, `ALLOW_REAL_EMERGENCY_CALLS=false`, `ENABLE_GLOBAL_DEMO_TOOLS=false`, and `SEED_DEMO_DATA=true` for classroom testing. Run one API worker because the scheduler runs in the application process. The root path serves the app; `/health` is the health check. Platform availability, plan pricing and sleep limits must be checked when deploying. A static-only host cannot run this FastAPI backend by itself.
+- Set `MODEL_PROVIDER=anthropic` and `ANTHROPIC_API_KEY` (a small prepaid budget is enough)
+- Let the model **generate the next question** from the patient's profile, readings and previous answers
+- Keep the same guardrails: the model proposes, the code decides
+- Build an **evaluation harness** before trusting it: a golden dataset of scenarios, code assertions, an LLM-as-judge with a binary rubric, and a reliability threshold
+- Log every model call (prompt, output, latency, cost) for audit
 
-## Submission checklist
+### ⌚ 2. Real devices
+- Native smartwatch app (Apple Watch / Wear OS) pushing real heart-rate and SpO₂ data
+- Native mobile apps (PWA first) with push notifications
+- Background monitoring and battery-aware sampling
 
-- Confirm the Team section is complete; the backend contributor name was taken from the supplied Git history.
-- Ensure the public repository contains this final code and can be opened without signing in.
-- Submit the final Figma prototype link above after checking viewer permissions.
-- Submit a hosted app link **or** the included recorded demo.
-- Include `docs/SUBMISSION_NOTES.md` as testing notes.
-- Open every submission link in a private browser window before submitting.
+### 📡 3. Real communication
+- Real SMS and voice calls via Twilio, with safety switches (`EMERGENCY_DEMO_NUMBER`, `ALLOW_REAL_EMERGENCY_CALLS`)
+- Web push / mobile push for caregivers
+- Integration with local emergency services, subject to legal review
 
-## Third-party assets
+### 🎙️ 4. Better voice and language
+- Server-side speech recognition tuned for **Darija** (browser support for Moroccan Arabic is limited)
+- Fully translated navigation and every screen
+- Offline mode for the check-in
 
-DM Sans and Manrope are bundled locally under their included SIL Open Font Licenses in `app/static/product/fonts/`. No external font request is required to render the main app.
+### 🩺 5. Clinical value
+- Doctor portal with history and exportable reports
+- Personalised thresholds per patient and medication-aware rules
+- Clinical validation with cardiologists before any real-world use
+
+### 🔐 6. Production readiness
+- Compliance: **Moroccan Law 09-08 (CNDP)**, GDPR and, for the EU, the **AI Act** (a health-related system like this is likely *high-risk*)
+- Encrypted data at rest, audit logs, consent management, data-deletion flows
+- Alembic migrations, monitoring, rate limiting, CI/CD with pre-commit and PR checks
+- Horizontal scaling: move the scheduler to a worker/queue
+
+## 👤 Team
+
+- **Fatima Zahrae El Bchiker** — final application and UI integration
+- **Mohamed Amine Menouer** — original backend and device demo
+
+Figma prototype: [MAGANTY — high-fidelity](https://www.figma.com/proto/DVtbpJCGEHhw5s0ZAAz7aE/MAGANTY-Patient-Dashboard?page-id=240%3A18&node-id=242-41&starting-point-node-id=242%3A41&scaling=scale-down&content-scaling=fixed)
+
+## 📄 Third-party assets
+
+DM Sans and Manrope are bundled locally under their SIL Open Font Licenses in `app/static/product/fonts/`.
+
+---
+
+⚠️ **Disclaimer:** MAGANTY is an educational prototype. It is not a medical device and must not be used for real medical decisions. In an emergency, call your local emergency number (15 in Morocco).
